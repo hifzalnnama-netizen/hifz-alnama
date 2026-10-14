@@ -17,6 +17,9 @@ class MyMealsScreen extends StatefulWidget {
 class _MyMealsScreenState extends State<MyMealsScreen> {
   List meals = [];
   bool loading = true;
+  bool history = false; // false = active meals, true = delivered and expired ones
+
+  List get shown => meals.where((m) => (m['Status'] == 'DELIVERED' || m['Status'] == 'EXPIRED') == history).toList();
 
   @override
   void initState() {
@@ -50,18 +53,37 @@ class _MyMealsScreenState extends State<MyMealsScreen> {
         icon: const Icon(Icons.document_scanner_outlined),
         label: const Text('إضافة تبرع جديد'),
       ),
-      body: loading
-          ? const Center(child: CircularProgressIndicator.adaptive())
-          : RefreshIndicator(
-              onRefresh: load,
-              child: meals.isEmpty
-                  ? const EmptyState(icon: Icons.no_food_outlined, text: 'لم تضف أي تبرع بعد.\nاضغط على "إضافة تبرع جديد" للبدء.')
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(14, 14, 14, 90),
-                      itemCount: meals.length,
-                      itemBuilder: (_, i) => _MealCard(meal: meals[i]),
-                    ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+            child: SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: Text('الحالية')),
+                ButtonSegment(value: true, label: Text('السجل')),
+              ],
+              selected: {history},
+              onSelectionChanged: (v) => setState(() => history = v.first),
             ),
+          ),
+          Expanded(
+            child: loading
+                ? const Center(child: CircularProgressIndicator.adaptive())
+                : RefreshIndicator(
+                    onRefresh: load,
+                    child: shown.isEmpty
+                        ? EmptyState(
+                            icon: Icons.no_food_outlined,
+                            text: history ? 'لا توجد تبرعات سابقة' : 'لم تضف أي تبرع بعد.\nاضغط على "إضافة تبرع جديد" للبدء.')
+                        : ListView.builder(
+                            padding: const EdgeInsets.fromLTRB(14, 14, 14, 90),
+                            itemCount: shown.length,
+                            itemBuilder: (_, i) => _MealCard(meal: shown[i]),
+                          ),
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }

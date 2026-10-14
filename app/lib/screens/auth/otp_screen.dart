@@ -4,36 +4,32 @@ import '../../api.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 import '../home.dart';
+import 'pending_screen.dart';
 
-/// Sign in with a one-time code sent to the phone (FR-9).
+/// Enter the 6 digit code. With [phone] it signs an individual in (FR-9);
+/// with [email] it confirms a new restaurant's corporate email (FR-1).
 class OtpScreen extends StatefulWidget {
   final String? phone;
+  final String? email;
   final String? devCode; // only filled while the server runs in DEV_MODE
-  const OtpScreen({super.key, this.phone, this.devCode});
+  const OtpScreen({super.key, this.phone, this.email, this.devCode});
 
   @override
   State<OtpScreen> createState() => _OtpScreenState();
 }
 
 class _OtpScreenState extends State<OtpScreen> {
-  late final phone = TextEditingController(text: widget.phone);
   final code = TextEditingController();
-  late bool codeSent = widget.phone != null;
   late String? devCode = widget.devCode;
   bool loading = false;
 
-  Future<void> requestCode() async {
-    if (phoneField(phone.text) != null) {
-      showMessage(context, 'رقم الجوال غير صحيح', error: true);
-      return;
-    }
+  bool get forEmail => widget.email != null;
+
+  Future<void> resend() async {
     setState(() => loading = true);
     try {
-      final res = await Api.instance.post('/auth/otp/request', {'phone': phone.text.trim()});
-      setState(() {
-        codeSent = true;
-        devCode = res['dev_code'];
-      });
+      final res = await Api.instance.post('/auth/otp/request', {'phone': widget.phone});
+      if (mounted) setState(() => devCode = res['dev_code']);
     } catch (e) {
       if (mounted) showMessage(context, e, error: true);
     } finally {
@@ -44,9 +40,14 @@ class _OtpScreenState extends State<OtpScreen> {
   Future<void> verify() async {
     setState(() => loading = true);
     try {
-      final res = await Api.instance.post('/auth/otp/verify', {'phone': phone.text.trim(), 'code': code.text.trim()});
-      await Api.instance.saveLogin(res);
-      if (mounted) openHome(context, Api.instance.user!);
+      if (forEmail) {
+        await Api.instance.post('/auth/verify-email', {'email': widget.email, 'code': code.text.trim()});
+        if (mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const PendingScreen()));
+      } else {
+        final res = await Api.instance.post('/auth/otp/verify', {'phone': widget.phone, 'code': code.text.trim()});
+        await Api.instance.saveLogin(res);
+        if (mounted) openHome(context, Api.instance.user!);
+      }
     } catch (e) {
       if (mounted) showMessage(context, e, error: true);
     } finally {
@@ -64,37 +65,27 @@ class _OtpScreenState extends State<OtpScreen> {
           padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
           children: [
             ScreenHeader(
-              emoji: '📱',
-              title: 'رمز التحقق',
-              subtitle: codeSent ? 'أدخل الرمز المرسل إلى جوالك' : 'سنرسل رمزاً من 6 أرقام إلى جوالك',
+              emoji: forEmail ? '📧' : '📱',
+              title: forEmail ? 'تأكيد البريد الإلكتروني' : 'رمز التحقق',
+              subtitle: forEmail ? 'أدخل الرمز المرسل إلى ${widget.email}' : 'أدخل الرمز المرسل إلى ${widget.phone}',
             ),
-            const FieldLabel('رقم الجوال'),
+            if (devCode != null) DevCodeBox(code: devCode!),
+            const FieldLabel('رمز التحقق'),
             TextField(
-              controller: phone,
-              enabled: !codeSent,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(hintText: '05xxxxxxxx'),
+              controller: code,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 24, letterSpacing: 8),
+              decoration: const InputDecoration(hintText: '000000', counterText: ''),
             ),
             const SizedBox(height: 16),
-            if (!codeSent)
-              LoadingButton(label: 'إرسال الرمز', loading: loading, onPressed: requestCode)
-            else ...[
-              if (devCode != null) _DevCode(code: devCode!),
-              const FieldLabel('رمز التحقق'),
-              TextField(
-                controller: code,
-                keyboardType: TextInputType.number,
-                maxLength: 6,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 24, letterSpacing: 8),
-                decoration: const InputDecoration(hintText: '000000', counterText: ''),
-              ),
-              const SizedBox(height: 16),
-              LoadingButton(label: 'تأكيد', loading: loading, onPressed: verify),
+            LoadingButton(label: 'تأكيد', loading: loading, onPressed: verify),
+            if (!forEmail) ...[
               const SizedBox(height: 8),
               Center(
                 child: TextButton(
-                  onPressed: loading ? null : requestCode,
+                  onPressed: loading ? null : resend,
                   child: const Text('إعادة إرسال الرمز', style: TextStyle(fontWeight: FontWeight.bold)),
                 ),
               ),
@@ -102,22 +93,6 @@ class _OtpScreenState extends State<OtpScreen> {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// Shows the code while no SMS provider is connected (DEV_MODE on the server).
-class _DevCode extends StatelessWidget {
-  final String code;
-  const _DevCode({required this.code});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: AppColors.mint, borderRadius: BorderRadius.circular(12)),
-      child: Text('وضع التجربة - الرمز: $code', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold)),
     );
   }
 }

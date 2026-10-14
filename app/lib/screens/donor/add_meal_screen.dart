@@ -12,6 +12,7 @@ import '../../theme.dart';
 import '../../widgets.dart';
 
 /// "Add New Donation" (UC-1 / UC-3): photo -> AI fills category and quantity -> user reviews -> publish.
+/// Layout from docs/report_extracted/figures/pres_sample_input_screens.jpg.
 class AddMealScreen extends StatefulWidget {
   const AddMealScreen({super.key});
 
@@ -28,6 +29,8 @@ class _AddMealScreenState extends State<AddMealScreen> {
   String? category;
   DateTime? expiry;
   LatLng? location;
+  LatLng? initialLocation; // a restaurant starts from its registered address
+  bool loadingLocation = Api.instance.user?['user_type'] == 'RESTAURANT';
 
   Uint8List? photo;
   String? imageUrl;
@@ -36,21 +39,35 @@ class _AddMealScreenState extends State<AddMealScreen> {
   bool scanning = false;
   bool saving = false;
 
+  @override
+  void initState() {
+    super.initState();
+    if (loadingLocation) loadRestaurantLocation();
+  }
+
+  Future<void> loadRestaurantLocation() async {
+    try {
+      final me = await Api.instance.get('/auth/me');
+      final r = me['restaurant'];
+      if (r != null && r['Location_Lat'] != null) initialLocation = toLatLng(r['Location_Lat'], r['Location_Lng']);
+    } catch (_) {
+      // the user can still tap the map
+    }
+    if (mounted) setState(() => loadingLocation = false);
+  }
+
   Future<void> takePhoto(ImageSource source) async {
     final file = await ImagePicker().pickImage(source: source, maxWidth: 1280, imageQuality: 75);
     if (file == null) return;
     final bytes = await file.readAsBytes();
+    if (!mounted) return;
     setState(() {
       photo = bytes;
       scanning = true;
     });
 
     try {
-      final res = await Api.instance.post('/meals/scan', {
-        'image_base64': base64Encode(bytes),
-        'lat': location?.latitude,
-        'lng': location?.longitude,
-      });
+      final res = await Api.instance.post('/meals/scan', {'image_base64': base64Encode(bytes)});
       if (!mounted) return;
       setState(() {
         imageUrl = res['image_url'];
@@ -72,9 +89,11 @@ class _AddMealScreenState extends State<AddMealScreen> {
 
   Future<void> pickExpiry() async {
     final now = DateTime.now();
+    // an expiry picked earlier may already be in the past
+    final initial = expiry != null && expiry!.isAfter(now) ? expiry! : now.add(const Duration(hours: 4));
     final picked = await pickDateIOS(
       context,
-      initial: expiry ?? now.add(const Duration(hours: 4)),
+      initial: initial,
       min: now,
       max: now.add(const Duration(days: 7)),
       withTime: true,
@@ -197,7 +216,10 @@ class _AddMealScreenState extends State<AddMealScreen> {
             ),
             const SizedBox(height: 8),
             const FieldLabel('موقع الاستلام'),
-            LocationPicker(onChanged: (p) => location = p),
+            if (loadingLocation)
+              const SizedBox(height: 220, child: Center(child: CircularProgressIndicator.adaptive()))
+            else
+              LocationPicker(initial: initialLocation, onChanged: (p) => location = p),
             const SizedBox(height: 16),
             LoadingButton(label: 'إرسال التبرع', loading: saving, onPressed: scanning ? null : publish),
           ],

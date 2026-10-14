@@ -32,20 +32,24 @@ def create_token(user):
 
 bearer = HTTPBearer(auto_error=False)
 
+# who may publish meals and who may request them
+DONORS = ("RESTAURANT", "INDIVIDUAL")
+RECEIVERS = ("CHARITY", "INDIVIDUAL")
+
 
 def current_user(creds: HTTPAuthorizationCredentials = Depends(bearer)):
     if creds is None:
-        raise HTTPException(401, "Missing token")
+        raise HTTPException(401, "سجّل الدخول أولاً")
     try:
         payload = jwt.decode(creds.credentials, config.JWT_SECRET, algorithms=["HS256"])
     except jwt.PyJWTError:
-        raise HTTPException(401, "Invalid or expired token")
+        raise HTTPException(401, "انتهت الجلسة، سجّل الدخول مرة أخرى")
 
     with get_cursor() as cur:
         cur.execute("SELECT * FROM Users WHERE User_ID = %s", (payload["sub"],))
         user = cur.fetchone()
     if user is None or not user["Is_Active"]:
-        raise HTTPException(401, "Invalid or expired token")
+        raise HTTPException(401, "انتهت الجلسة، سجّل الدخول مرة أخرى")
     return user
 
 
@@ -54,9 +58,21 @@ def require(*roles):
 
     def check(user=Depends(current_user)):
         if user["User_Type"] not in roles:
-            raise HTTPException(403, "Not allowed for this account type")
+            raise HTTPException(403, "هذه العملية غير متاحة لنوع حسابك")
         if user["Verification_Status"] != "APPROVED":
+            # ACCOUNT_PENDING / ACCOUNT_REJECTED: the app opens the pending screen on this code
             raise HTTPException(403, "ACCOUNT_" + user["Verification_Status"])
         return user
 
     return check
+
+
+def charity_location(cur, user):
+    """(lat, lng) of a charity's base, or None for other roles."""
+    if user["User_Type"] != "CHARITY":
+        return None
+    cur.execute("SELECT Location_Lat, Location_Lng FROM Charities WHERE User_ID = %s", (user["User_ID"],))
+    c = cur.fetchone()
+    if c and c["Location_Lat"] is not None:
+        return (c["Location_Lat"], c["Location_Lng"])
+    return None

@@ -68,6 +68,11 @@ class OtpVerify(BaseModel):
     code: str
 
 
+class EmailVerify(BaseModel):
+    email: EmailStr
+    code: str
+
+
 class OAuthToken(BaseModel):
     id_token: str
     name: Optional[str] = None  # Apple only sends the name on the very first sign-in
@@ -102,6 +107,7 @@ def check_can_login(user):
     if not user["Is_Active"]:
         raise HTTPException(403, "ACCOUNT_DISABLED")
     if user["Verification_Status"] != "APPROVED":
+        # the app opens the "pending" screen on this code
         raise HTTPException(403, "ACCOUNT_" + user["Verification_Status"])
 
 
@@ -109,11 +115,11 @@ def check_unique(cur, email=None, phone=None):
     if email:
         cur.execute("SELECT 1 FROM Users WHERE Email = %s", (email,))
         if cur.fetchone():
-            raise HTTPException(409, "Email already registered")
+            raise HTTPException(409, "البريد الإلكتروني مسجل مسبقاً")
     if phone:
         cur.execute("SELECT 1 FROM Users WHERE Phone = %s", (phone,))
         if cur.fetchone():
-            raise HTTPException(409, "Phone already registered")
+            raise HTTPException(409, "رقم الجوال مسجل مسبقاً")
 
 
 def find_user(cur, identifier):
@@ -152,24 +158,30 @@ def use_code(cur, user, purpose, code):
     )
     otp = cur.fetchone()
     if otp is None or otp["Expires_At"] < utc_now() or otp["Attempts"] >= 5:
-        raise HTTPException(400, "Code expired, request a new one")
+        raise HTTPException(400, "انتهت صلاحية الرمز، اطلب رمزاً جديداً")
     if hashlib.sha256(code.strip().encode()).hexdigest() != otp["Code_Hash"]:
         cur.execute("UPDATE Otp_Codes SET Attempts = Attempts + 1 WHERE Otp_ID = %s", (otp["Otp_ID"],))
         # raising would roll back the attempt counter, so we commit it first
         cur.connection.commit()
-        raise HTTPException(400, "Wrong code")
+        raise HTTPException(400, "الرمز غير صحيح")
     cur.execute("UPDATE Otp_Codes SET Used = TRUE WHERE Otp_ID = %s", (otp["Otp_ID"],))
+
+
+def with_dev_code(result, code):
+    if config.DEV_MODE:
+        result["dev_code"] = code
+    return result
 
 
 @router.post("/register/restaurant", status_code=201)
 def register_restaurant(body: RestaurantSignup):
     if body.email.split("@")[1].lower() in FREE_EMAIL_DOMAINS:
-        raise HTTPException(400, "Please use your corporate email")
+        raise HTTPException(400, "يرجى استخدام البريد الإلكتروني الرسمي للمنشأة")
     with get_cursor() as cur:
         check_unique(cur, body.email, body.phone)
         cur.execute("SELECT 1 FROM Restaurants WHERE Commercial_Register = %s", (body.commercial_register,))
         if cur.fetchone():
-            raise HTTPException(409, "Commercial register already registered")
+            raise HTTPException(409, "رقم السجل التجاري مسجل مسبقاً")
         cur.execute(
             """INSERT INTO Users (Name, Email, Phone, Password_Hash, User_Type, Verification_Status)
                VALUES (%s, %s, %s, %s, 'RESTAURANT', 'PENDING')""",
@@ -180,7 +192,22 @@ def register_restaurant(body: RestaurantSignup):
             "INSERT INTO Restaurants (User_ID, Commercial_Register, Location_Lat, Location_Lng) VALUES (%s, %s, %s, %s)",
             (user_id, body.commercial_register, body.lat, body.lng),
         )
-    return {"id": user_id, "verification_status": "PENDING", "message": "Account created, waiting for verification"}
+        cur.execute("SELECT * FROM Users WHERE User_ID = %s", (user_id,))
+        # FR-1: the restaurant proves it owns the corporate email before the admin sees the request
+        code = send_code(cur, cur.fetchone(), "VERIFY")
+    return with_dev_code({"id": user_id, "verification_status": "PENDING"}, code)
+
+
+@router.post("/verify-email")
+def verify_email(body: EmailVerify):
+    with get_cursor() as cur:
+        cur.execute("SELECT * FROM Users WHERE Email = %s AND User_Type = 'RESTAURANT'", (body.email,))
+        user = cur.fetchone()
+        if user is None:
+            raise HTTPException(400, "الرمز غير صحيح")
+        use_code(cur, user, "VERIFY", body.code)
+        cur.execute("UPDATE Users SET Email_Verified = TRUE WHERE User_ID = %s", (user["User_ID"],))
+    return {"verification_status": user["Verification_Status"]}
 
 
 @router.post("/register/charity", status_code=201)
@@ -189,7 +216,7 @@ def register_charity(body: CharitySignup):
         check_unique(cur, body.email, body.phone)
         cur.execute("SELECT 1 FROM Charities WHERE License_Number = %s", (body.license_number,))
         if cur.fetchone():
-            raise HTTPException(409, "License number already registered")
+            raise HTTPException(409, "رقم الترخيص مسجل مسبقاً")
         cur.execute(
             """INSERT INTO Users (Name, Email, Phone, Password_Hash, User_Type, Verification_Status)
                VALUES (%s, %s, %s, %s, 'CHARITY', 'PENDING')""",
@@ -201,7 +228,7 @@ def register_charity(body: CharitySignup):
                VALUES (%s, %s, %s, %s, %s, %s)""",
             (user_id, body.license_number, body.authorized_person, body.lat, body.lng, body.coverage_radius_km),
         )
-    return {"id": user_id, "verification_status": "PENDING", "message": "Membership request sent"}
+    return {"id": user_id, "verification_status": "PENDING"}
 
 
 @router.post("/register/individual", status_code=201)
@@ -217,10 +244,7 @@ def register_individual(body: IndividualSignup):
         user = cur.fetchone()
         # the phone is confirmed with an OTP right after sign-up
         code = send_code(cur, user, "LOGIN")
-    result = {"id": user["User_ID"], "message": "Account created, enter the code sent to your phone"}
-    if config.DEV_MODE:
-        result["dev_code"] = code
-    return result
+    return with_dev_code({"id": user["User_ID"]}, code)
 
 
 @router.post("/login")
@@ -249,7 +273,7 @@ def login(body: Login):
         user = cur.fetchone()
 
     if user is None or not check_password(body.password, user["Password_Hash"]):
-        raise HTTPException(401, "Wrong login details")
+        raise HTTPException(401, "بيانات الدخول غير صحيحة")
     check_can_login(user)
     return login_response(user)
 
@@ -260,12 +284,9 @@ def otp_request(body: OtpRequest):
         cur.execute("SELECT * FROM Users WHERE Phone = %s AND User_Type = 'INDIVIDUAL'", (body.phone.strip(),))
         user = cur.fetchone()
         if user is None:
-            raise HTTPException(404, "No account with this phone, create one first")
+            raise HTTPException(404, "لا يوجد حساب بهذا الرقم، أنشئ حساباً أولاً")
         code = send_code(cur, user, "LOGIN")
-    result = {"message": "Code sent"}
-    if config.DEV_MODE:
-        result["dev_code"] = code
-    return result
+    return with_dev_code({}, code)
 
 
 @router.post("/otp/verify")
@@ -274,13 +295,13 @@ def otp_verify(body: OtpVerify):
         cur.execute("SELECT * FROM Users WHERE Phone = %s AND User_Type = 'INDIVIDUAL'", (body.phone.strip(),))
         user = cur.fetchone()
         if user is None:
-            raise HTTPException(400, "Wrong code")
+            raise HTTPException(400, "الرمز غير صحيح")
         use_code(cur, user, "LOGIN", body.code)
     check_can_login(user)
     return login_response(user)
 
 
-def oauth_user(provider, uid, email, name):
+def oauth_user(provider, uid, email, email_verified, name):
     """Finds or creates the individual account linked to a Google/Apple identity."""
     with get_cursor() as cur:
         cur.execute(
@@ -288,15 +309,16 @@ def oauth_user(provider, uid, email, name):
             (provider, uid),
         )
         user = cur.fetchone()
-        if user is None and email:
+        # only a verified email may be linked to an existing account
+        if user is None and email and email_verified:
             cur.execute("SELECT * FROM Users WHERE Email = %s", (email,))
             user = cur.fetchone()
             if user is not None and user["User_Type"] != "INDIVIDUAL":
-                raise HTTPException(409, "This email belongs to another account type")
+                raise HTTPException(409, "هذا البريد مسجل لحساب من نوع آخر")
         if user is None:
             cur.execute(
                 "INSERT INTO Users (Name, Email, User_Type) VALUES (%s, %s, 'INDIVIDUAL')",
-                (name or (email or "User").split("@")[0], email),
+                (name or (email or "User").split("@")[0], email if email_verified else None),
             )
             cur.execute("SELECT * FROM Users WHERE User_ID = %s", (cur.lastrowid,))
             user = cur.fetchone()
@@ -311,18 +333,19 @@ def oauth_user(provider, uid, email, name):
 @router.post("/oauth/google")
 def oauth_google(body: OAuthToken):
     if not config.GOOGLE_CLIENT_IDS:
-        raise HTTPException(501, "Google sign-in is not configured on the server")
+        raise HTTPException(501, "الدخول عبر Google غير مفعّل على الخادم بعد")
     res = httpx.get("https://oauth2.googleapis.com/tokeninfo", params={"id_token": body.id_token}, timeout=10)
     info = res.json() if res.status_code == 200 else {}
     if info.get("aud") not in config.GOOGLE_CLIENT_IDS:
-        raise HTTPException(401, "Invalid Google token")
-    return oauth_user("GOOGLE", info["sub"], info.get("email"), body.name or info.get("name"))
+        raise HTTPException(401, "رمز Google غير صالح")
+    verified = str(info.get("email_verified")).lower() == "true"
+    return oauth_user("GOOGLE", info["sub"], info.get("email"), verified, body.name or info.get("name"))
 
 
 @router.post("/oauth/apple")
 def oauth_apple(body: OAuthToken):
     if not config.APPLE_CLIENT_IDS:
-        raise HTTPException(501, "Apple sign-in is not configured on the server")
+        raise HTTPException(501, "الدخول عبر Apple غير مفعّل على الخادم بعد")
     try:
         key = jwt.PyJWKClient("https://appleid.apple.com/auth/keys").get_signing_key_from_jwt(body.id_token)
         info = jwt.decode(
@@ -330,19 +353,19 @@ def oauth_apple(body: OAuthToken):
             audience=config.APPLE_CLIENT_IDS, issuer="https://appleid.apple.com",
         )
     except jwt.PyJWTError:
-        raise HTTPException(401, "Invalid Apple token")
-    return oauth_user("APPLE", info["sub"], info.get("email"), body.name)
+        raise HTTPException(401, "رمز Apple غير صالح")
+    verified = str(info.get("email_verified")).lower() == "true"
+    return oauth_user("APPLE", info["sub"], info.get("email"), verified, body.name)
 
 
 @router.post("/password/forgot")
 def forgot_password(body: ForgotPassword):
-    result = {"message": "If the account exists, a reset code was sent"}
+    # always 200, so nobody can probe which accounts exist
+    result = {}
     with get_cursor() as cur:
         user = find_user(cur, body.identifier.strip())
         if user is not None:
-            code = send_code(cur, user, "RESET")
-            if config.DEV_MODE:
-                result["dev_code"] = code
+            with_dev_code(result, send_code(cur, user, "RESET"))
     return result
 
 
@@ -351,10 +374,10 @@ def reset_password(body: ResetPassword):
     with get_cursor() as cur:
         user = find_user(cur, body.identifier.strip())
         if user is None:
-            raise HTTPException(400, "Wrong code")
+            raise HTTPException(400, "الرمز غير صحيح")
         use_code(cur, user, "RESET", body.code)
         cur.execute("UPDATE Users SET Password_Hash = %s WHERE User_ID = %s", (hash_password(body.new_password), user["User_ID"]))
-    return {"message": "Password changed"}
+    return {}
 
 
 @router.get("/me")

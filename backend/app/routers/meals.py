@@ -3,6 +3,7 @@ import base64
 import binascii
 import json
 import os
+import time
 import uuid
 from datetime import datetime, timedelta
 from typing import Optional
@@ -12,23 +13,19 @@ from pydantic import BaseModel, Field
 
 from app import config
 from app.db import get_cursor, out, out_all, to_utc_naive, utc_now
-from app.security import current_user, require
+from app.security import DONORS, RECEIVERS, charity_location, current_user, require
 from app.services import ai, maps
 from app.services.notify import notify
 
 router = APIRouter(prefix="/meals", tags=["meals"])
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
-DONORS = ("RESTAURANT", "INDIVIDUAL")
-RECEIVERS = ("CHARITY", "INDIVIDUAL")
 # an individual can hold this many open requests at once, so nobody takes everything
 MAX_OPEN_REQUESTS_INDIVIDUAL = 2
 
 
 class ScanRequest(BaseModel):
     image_base64: str
-    lat: Optional[float] = None
-    lng: Optional[float] = None
 
 
 class MealCommit(BaseModel):
@@ -53,9 +50,15 @@ def expire_old_meals(cur):
         cur.execute(f"UPDATE Meals SET Status = 'EXPIRED' WHERE Status = 'AVAILABLE' AND Meal_ID IN ({marks})", ids)
 
 
-@router.get("/categories")
-def categories():
-    return [{"code": code, "name_ar": name} for code, name in ai.CATEGORIES.items()]
+def remove_old_uploads(cur):
+    """Photos scanned more than a day ago but never published are deleted."""
+    cur.execute("SELECT Image_URL FROM Meals WHERE Image_URL IS NOT NULL")
+    used = {os.path.basename(row["Image_URL"]) for row in cur.fetchall()}
+    limit = time.time() - 24 * 3600
+    for name in os.listdir(config.UPLOAD_DIR):
+        path = os.path.join(config.UPLOAD_DIR, name)
+        if name not in used and os.path.getmtime(path) < limit:
+            os.remove(path)
 
 
 @router.post("/scan")
@@ -64,14 +67,16 @@ def scan(body: ScanRequest, user=Depends(require(*DONORS))):
     try:
         image = base64.b64decode(data, validate=True)
     except (binascii.Error, ValueError):
-        raise HTTPException(400, "Image is not valid base64")
+        raise HTTPException(400, "الصورة غير صالحة")
     if len(image) > MAX_IMAGE_BYTES:
-        raise HTTPException(413, "Image is larger than 5 MB")
+        raise HTTPException(413, "حجم الصورة أكبر من 5 ميجابايت")
     mime = ai.mime_type(image)
     if mime is None:
-        raise HTTPException(400, "Only JPEG, PNG or WEBP images are accepted")
+        raise HTTPException(400, "الصورة يجب أن تكون JPEG أو PNG أو WEBP")
 
     os.makedirs(config.UPLOAD_DIR, exist_ok=True)
+    with get_cursor() as cur:
+        remove_old_uploads(cur)
     filename = f"{uuid.uuid4().hex}.{mime.split('/')[1]}"
     with open(os.path.join(config.UPLOAD_DIR, filename), "wb") as f:
         f.write(image)
@@ -79,7 +84,6 @@ def scan(body: ScanRequest, user=Depends(require(*DONORS))):
     result = ai.classify(image)
     return {
         "category": result["category"],
-        "category_ar": ai.CATEGORIES[result["category"]],
         "quantity": result["quantity_kg"],
         "title": result["title_ar"],
         "confidence": result["confidence"],
@@ -91,12 +95,12 @@ def scan(body: ScanRequest, user=Depends(require(*DONORS))):
 @router.post("/commit", status_code=201)
 def commit(body: MealCommit, user=Depends(require(*DONORS))):
     if body.category not in ai.CATEGORIES:
-        raise HTTPException(400, "Unknown category")
+        raise HTTPException(400, "الصنف غير معروف")
     expiry = to_utc_naive(body.expiry_time)
     if expiry <= utc_now() + timedelta(minutes=10):
-        raise HTTPException(400, "Expiry time must be at least 10 minutes from now")
+        raise HTTPException(400, "وقت الانتهاء يجب أن يكون بعد 10 دقائق على الأقل")
     if body.image_url and not body.image_url.startswith("/uploads/"):
-        raise HTTPException(400, "Invalid image url")
+        raise HTTPException(400, "رابط الصورة غير صالح")
 
     with get_cursor() as cur:
         cur.execute(
@@ -118,6 +122,7 @@ def commit(body: MealCommit, user=Depends(require(*DONORS))):
         for row in cur.fetchall():
             notify(cur, row["User_ID"], "NEW_MEAL", f"وجبة جديدة قريبة منك: {body.title} ({body.quantity_kg} كجم)")
 
+    # the popup text comes from the report (UC-1 step 11)
     return {"meal_id": meal_id, "status": "AVAILABLE", "message": "Meal Listed Successfully"}
 
 
@@ -141,7 +146,7 @@ def nearby(
             lng = lng if lng is not None else charity["Location_Lng"]
             radius_km = radius_km or charity["Coverage_Radius_KM"]
         if lat is None or lng is None:
-            raise HTTPException(400, "lat and lng are required")
+            raise HTTPException(400, "الموقع مطلوب")
         radius_km = radius_km or 10
 
         sql = """SELECT m.*, u.Name AS Donor_Name, u.User_Type AS Donor_Type,
@@ -184,6 +189,7 @@ def my_meals(user=Depends(require(*DONORS))):
 
 @router.get("/{meal_id}")
 def meal_detail(meal_id: int, user=Depends(current_user)):
+    """Fresh copy of one meal with the donor's rating; the app opens it from the nearby list."""
     with get_cursor() as cur:
         expire_old_meals(cur)
         cur.execute(
@@ -195,25 +201,24 @@ def meal_detail(meal_id: int, user=Depends(current_user)):
         )
         meal = cur.fetchone()
     if meal is None:
-        raise HTTPException(404, "Meal not found")
+        raise HTTPException(404, "الوجبة غير موجودة")
     return out(meal)
 
 
 @router.post("/{meal_id}/reserve", status_code=201)
 def reserve(meal_id: int, user=Depends(require(*RECEIVERS))):
-    """Atomic reservation (FR-7, TC-3).
-
-    The UPDATE only matches while the meal is still AVAILABLE, and MySQL locks the row,
-    so when two charities press the button together exactly one gets affected_rows = 1.
-    """
+    """Atomic reservation (FR-7, TC-3): the UPDATE matches only while Status='AVAILABLE' and MySQL
+    locks the row, so of two concurrent callers exactly one gets affected_rows = 1."""
     with get_cursor() as cur:
         if user["User_Type"] == "INDIVIDUAL":
+            # requests whose meal has expired without a hand-over do not count
             cur.execute(
-                "SELECT COUNT(*) AS n FROM Orders WHERE Requester_User_ID = %s AND Logistics_Status <> 'DELIVERED'",
+                """SELECT COUNT(*) AS n FROM Orders o JOIN Meals m ON m.Meal_ID = o.Meal_ID
+                   WHERE o.Requester_User_ID = %s AND o.Logistics_Status <> 'DELIVERED' AND m.Expiry_Time > UTC_TIMESTAMP()""",
                 (user["User_ID"],),
             )
             if cur.fetchone()["n"] >= MAX_OPEN_REQUESTS_INDIVIDUAL:
-                raise HTTPException(400, "You already have open requests, finish them first")
+                raise HTTPException(400, "لديك طلبات مفتوحة، أكملها أولاً")
 
         affected = cur.execute(
             """UPDATE Meals SET Status = 'RESERVED'
@@ -221,7 +226,7 @@ def reserve(meal_id: int, user=Depends(require(*RECEIVERS))):
             (meal_id, user["User_ID"]),
         )
         if affected == 0:
-            raise HTTPException(409, "Meal is no longer available")
+            raise HTTPException(409, "عذراً، الوجبة لم تعد متاحة")
 
         cur.execute("INSERT INTO Orders (Meal_ID, Requester_User_ID) VALUES (%s, %s)", (meal_id, user["User_ID"]))
         order_id = cur.lastrowid
@@ -231,22 +236,10 @@ def reserve(meal_id: int, user=Depends(require(*RECEIVERS))):
 
     # route is calculated after the commit, so the row lock is not held during the API call
     route = None
-    origin = requester_location(user)
-    if origin:
-        route = maps.optimize_route(origin, [{"order_id": order_id, "lat": meal["Location_Lat"], "lng": meal["Location_Lng"]}])
-        with get_cursor() as cur:
+    with get_cursor() as cur:
+        origin = charity_location(cur, user)
+        if origin:
+            route = maps.optimize_route(origin, [{"order_id": order_id, "lat": meal["Location_Lat"], "lng": meal["Location_Lng"]}])
             cur.execute("UPDATE Orders SET Delivery_Route_Data = %s WHERE Order_ID = %s", (json.dumps(route), order_id))
 
-    return {"order_id": order_id, "meal_id": meal_id, "status": "RESERVED", "route": route}
-
-
-def requester_location(user):
-    """Charities start from their saved location. Individuals usually pick up themselves."""
-    if user["User_Type"] != "CHARITY":
-        return None
-    with get_cursor() as cur:
-        cur.execute("SELECT Location_Lat, Location_Lng FROM Charities WHERE User_ID = %s", (user["User_ID"],))
-        c = cur.fetchone()
-    if c and c["Location_Lat"] is not None:
-        return (c["Location_Lat"], c["Location_Lng"])
-    return None
+    return {"order_id": order_id, "route": route}

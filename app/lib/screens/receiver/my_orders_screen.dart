@@ -45,6 +45,27 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
     }
   }
 
+  Future<void> cancel(Map order) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('إلغاء الطلب'),
+        content: Text('ستعود "${order['Title']}" متاحة للآخرين. هل تريد إلغاء الطلب؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('تراجع')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('إلغاء الطلب')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await Api.instance.delete('/orders/${order['Order_ID']}');
+      load();
+    } catch (e) {
+      if (mounted) showMessage(context, e, error: true);
+    }
+  }
+
   Future<void> assignDriver(Map order) async {
     final controller = TextEditingController(text: order['Assigned_Driver']);
     final name = await showDialog<String>(
@@ -123,7 +144,7 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
     );
   }
 
-  // same card layout as "Available Donations"
+  // same card layout as "Available Donations" in docs/report_extracted/figures/pres_sample_input_screens.jpg
   Widget _orderCard(Map order) {
     final status = order['Logistics_Status'] as String;
     return Card(
@@ -167,6 +188,7 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
               runSpacing: 4,
               alignment: WrapAlignment.end,
               children: [
+                if (status == 'PENDING') CardButton(label: 'إلغاء', outlined: true, onPressed: () => cancel(order)),
                 if (status != 'DELIVERED') CardButton(label: 'المسار', outlined: true, onPressed: () => openRoute(order['Order_ID'])),
                 if (isCharity && status != 'DELIVERED') CardButton(label: 'تعيين مندوب', outlined: true, onPressed: () => assignDriver(order)),
                 if (isCharity && status == 'PENDING')

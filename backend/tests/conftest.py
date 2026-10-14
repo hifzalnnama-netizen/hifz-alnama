@@ -14,10 +14,10 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app import config, db  # noqa: E402
 from app.main import app  # noqa: E402
+from app.seed import ALBAHA  # noqa: E402
 
 TABLES = ["Ratings", "Notifications", "Otp_Codes", "Orders", "Meals", "Auth_Providers", "Restaurants", "Charities", "Users"]
 PASSWORD = "Test@12345"
-ALBAHA = (20.0129, 41.4677)
 
 
 @pytest.fixture(scope="session")
@@ -52,17 +52,18 @@ def admin_token(client):
 
 @pytest.fixture
 def make_restaurant(client, admin_token):
-    def make(approve=True):
+    def make():
         email = f"r{unique_digits(8)}@restaurant.sa"
         r = client.post("/api/v1/auth/register/restaurant", json={
             "name": "مطعم اختبار", "email": email, "password": PASSWORD,
             "commercial_register": unique_digits(10), "lat": ALBAHA[0], "lng": ALBAHA[1],
         })
         assert r.status_code == 201, r.text
-        if approve:
-            client.post(f"/api/v1/admin/verifications/{r.json()['id']}/approve", headers=auth(admin_token))
+        client.post("/api/v1/auth/verify-email", json={"email": email, "code": r.json()["dev_code"]})
+        client.post(f"/api/v1/admin/verifications/{r.json()['id']}/approve", headers=auth(admin_token))
         login = client.post("/api/v1/auth/login", json={"user_type": "RESTAURANT", "identifier": email, "password": PASSWORD})
-        return login.json().get("access_token")
+        assert login.status_code == 200, login.text
+        return login.json()["access_token"]
     return make
 
 

@@ -15,8 +15,7 @@ DB_NAME = os.getenv("DB_NAME", "hifz")
 JWT_SECRET = os.getenv("JWT_SECRET", "change-this-secret-before-deploying")
 JWT_EXPIRE_MINUTES = int(os.getenv("JWT_EXPIRE_MINUTES", "1440"))
 
-# In dev mode OTP and reset codes are returned in the API response,
-# because no SMS or email provider is connected yet.
+# In dev mode OTP and reset codes are also returned in the API response, because SMS is not connected.
 DEV_MODE = env_bool("DEV_MODE", True)
 
 ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "admin@hifz.sa")
@@ -40,13 +39,15 @@ GOOGLE_MAPS_API_KEY = os.getenv("GOOGLE_MAPS_API_KEY", "")
 GOOGLE_CLIENT_IDS = [c.strip() for c in os.getenv("GOOGLE_CLIENT_IDS", "").split(",") if c.strip()]
 APPLE_CLIENT_IDS = [c.strip() for c in os.getenv("APPLE_CLIENT_IDS", "").split(",") if c.strip()]
 
-# Email for reset / sign-in codes, through any SMTP service (Brevo, Gmail, ...).
-# Brevo: smtp-relay.brevo.com, port 587, the SMTP login + SMTP key, and a verified sender in SMTP_FROM.
+# Email for reset / sign-in codes, through any SMTP service (see README section 3).
 SMTP_HOST = os.getenv("SMTP_HOST", "")
 SMTP_PORT = int(os.getenv("SMTP_PORT") or "587")
 SMTP_USER = os.getenv("SMTP_USER", "")
 SMTP_PASS = os.getenv("SMTP_PASS", "").replace(" ", "")  # Google shows app passwords with spaces
 # the address people see the email coming from; Gmail uses the login itself
 SMTP_FROM = os.getenv("SMTP_FROM", "") or SMTP_USER
+
+# the admin's calendar days in reports are in this time zone (Saudi Arabia)
+LOCAL_TZ = os.getenv("LOCAL_TZ", "+03:00")
 
 UPLOAD_DIR = os.getenv("UPLOAD_DIR", os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads"))

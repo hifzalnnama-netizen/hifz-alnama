@@ -1,18 +1,16 @@
-"""Orders: courier route (FR-8), driver, delivery status and rating."""
+"""Orders: courier route (FR-8), driver, delivery status, cancel and rating."""
 import json
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from app.db import get_cursor, out, out_all, utc_now
-from app.security import current_user, require
+from app.db import get_cursor, out, utc_now
+from app.security import RECEIVERS, charity_location, current_user, require
 from app.services import maps
 from app.services.notify import notify
 
 router = APIRouter(prefix="/orders", tags=["orders"])
-
-RECEIVERS = ("CHARITY", "INDIVIDUAL")
 
 # allowed moves of Logistics_Status. Individuals pick up themselves, so PENDING -> DELIVERED is fine.
 NEXT_STATUS = {"PENDING": ("EN_ROUTE", "DELIVERED"), "EN_ROUTE": ("DELIVERED",), "DELIVERED": ()}
@@ -39,8 +37,8 @@ class RatingIn(BaseModel):
 
 def order_out(row):
     row = out(row)
-    if isinstance(row.get("Delivery_Route_Data"), str):
-        row["Delivery_Route_Data"] = json.loads(row["Delivery_Route_Data"])
+    # the app always asks /route for a fresh route, so the stored one stays on the server
+    row.pop("Delivery_Route_Data", None)
     return row
 
 
@@ -48,19 +46,19 @@ def load_order(cur, order_id, user, for_update=False):
     cur.execute(ORDER_SQL + " WHERE o.Order_ID = %s" + (" FOR UPDATE" if for_update else ""), (order_id,))
     order = cur.fetchone()
     if order is None:
-        raise HTTPException(404, "Order not found")
+        raise HTTPException(404, "الطلب غير موجود")
     allowed = (order["Requester_User_ID"], order["Owner_User_ID"])
     if user["User_ID"] not in allowed and user["User_Type"] != "ADMIN":
-        raise HTTPException(403, "Not your order")
+        raise HTTPException(403, "هذا الطلب ليس لك")
     return order
 
 
-def charity_origin(cur, user):
-    cur.execute("SELECT Location_Lat, Location_Lng FROM Charities WHERE User_ID = %s", (user["User_ID"],))
-    c = cur.fetchone()
-    if c and c["Location_Lat"] is not None:
-        return (c["Location_Lat"], c["Location_Lng"])
-    return None
+def origin_of(cur, user, lat, lng):
+    """The courier's position when the app sends it, else the charity's base."""
+    origin = (lat, lng) if lat is not None and lng is not None else charity_location(cur, user)
+    if origin is None:
+        raise HTTPException(400, "الموقع مطلوب")
+    return origin
 
 
 @router.get("/mine")
@@ -74,19 +72,14 @@ def my_orders(user=Depends(require(*RECEIVERS))):
 def todays_route(lat: Optional[float] = None, lng: Optional[float] = None, user=Depends(require(*RECEIVERS))):
     """One optimized trip that collects every open order of this charity."""
     with get_cursor() as cur:
-        origin = (lat, lng) if lat is not None and lng is not None else charity_origin(cur, user)
-        cur.execute(ORDER_SQL + " WHERE o.Requester_User_ID = %s AND o.Logistics_Status <> 'DELIVERED'", (user["User_ID"],))
+        origin = origin_of(cur, user, lat, lng)
+        cur.execute(
+            ORDER_SQL + " WHERE o.Requester_User_ID = %s AND o.Logistics_Status <> 'DELIVERED' AND m.Expiry_Time > UTC_TIMESTAMP()",
+            (user["User_ID"],),
+        )
         orders = cur.fetchall()
-    if origin is None:
-        raise HTTPException(400, "lat and lng are required")
     stops = [{"order_id": o["Order_ID"], "title": o["Title"], "lat": o["Pickup_Lat"], "lng": o["Pickup_Lng"]} for o in orders]
     return maps.optimize_route(origin, stops)
-
-
-@router.get("/{order_id}")
-def order_detail(order_id: int, user=Depends(current_user)):
-    with get_cursor() as cur:
-        return order_out(load_order(cur, order_id, user))
 
 
 @router.get("/{order_id}/route")
@@ -94,13 +87,13 @@ def order_route(order_id: int, lat: Optional[float] = None, lng: Optional[float]
     """Route for one order (TC-4). Pass lat/lng to start from the courier's current position."""
     with get_cursor() as cur:
         order = load_order(cur, order_id, user)
-        origin = (lat, lng) if lat is not None and lng is not None else charity_origin(cur, user)
-    if origin is None:
-        raise HTTPException(400, "lat and lng are required")
+        origin = origin_of(cur, user, lat, lng)
     stop = {"order_id": order_id, "title": order["Title"], "lat": order["Pickup_Lat"], "lng": order["Pickup_Lng"]}
     route = maps.optimize_route(origin, [stop])
-    with get_cursor() as cur:
-        cur.execute("UPDATE Orders SET Delivery_Route_Data = %s WHERE Order_ID = %s", (json.dumps(route), order_id))
+    # only the requester's own route is kept as the courier's route
+    if user["User_ID"] == order["Requester_User_ID"]:
+        with get_cursor() as cur:
+            cur.execute("UPDATE Orders SET Delivery_Route_Data = %s WHERE Order_ID = %s", (json.dumps(route), order_id))
     return route
 
 
@@ -109,14 +102,14 @@ def update_order(order_id: int, body: OrderUpdate, user=Depends(require(*RECEIVE
     with get_cursor() as cur:
         order = load_order(cur, order_id, user, for_update=True)
         if order["Requester_User_ID"] != user["User_ID"]:
-            raise HTTPException(403, "Only the requester can update the order")
+            raise HTTPException(403, "صاحب الطلب فقط يستطيع تعديله")
 
         if body.assigned_driver is not None:
             cur.execute("UPDATE Orders SET Assigned_Driver = %s WHERE Order_ID = %s", (body.assigned_driver, order_id))
 
         if body.logistics_status and body.logistics_status != order["Logistics_Status"]:
             if body.logistics_status not in NEXT_STATUS[order["Logistics_Status"]]:
-                raise HTTPException(400, f"Cannot go from {order['Logistics_Status']} to {body.logistics_status}")
+                raise HTTPException(400, "حالة الطلب تغيّرت، حدّث القائمة")
 
             if body.logistics_status == "DELIVERED":
                 # order and meal change together in one transaction
@@ -135,16 +128,31 @@ def update_order(order_id: int, body: OrderUpdate, user=Depends(require(*RECEIVE
         return order_out(cur.fetchone())
 
 
+@router.delete("/{order_id}")
+def cancel_order(order_id: int, user=Depends(require(*RECEIVERS))):
+    """The requester gives the meal back while it is still waiting for pick-up."""
+    with get_cursor() as cur:
+        order = load_order(cur, order_id, user, for_update=True)
+        if order["Requester_User_ID"] != user["User_ID"]:
+            raise HTTPException(403, "صاحب الطلب فقط يستطيع إلغاءه")
+        if order["Logistics_Status"] != "PENDING":
+            raise HTTPException(400, "لا يمكن إلغاء طلب بدأ توصيله")
+        cur.execute("DELETE FROM Orders WHERE Order_ID = %s", (order_id,))
+        cur.execute("UPDATE Meals SET Status = 'AVAILABLE' WHERE Meal_ID = %s", (order["Meal_ID"],))
+        notify(cur, order["Owner_User_ID"], "CANCELLED", f"ألغى {user['Name']} حجز وجبتك \"{order['Title']}\"، وهي متاحة من جديد")
+    return {}
+
+
 @router.post("/{order_id}/rating", status_code=201)
 def rate_order(order_id: int, body: RatingIn, user=Depends(require(*RECEIVERS))):
     with get_cursor() as cur:
         order = load_order(cur, order_id, user)
         if order["Requester_User_ID"] != user["User_ID"]:
-            raise HTTPException(403, "Only the requester can rate")
+            raise HTTPException(403, "صاحب الطلب فقط يستطيع التقييم")
         if order["Logistics_Status"] != "DELIVERED":
-            raise HTTPException(400, "You can rate after delivery")
+            raise HTTPException(400, "يمكنك التقييم بعد الاستلام")
         if order["Rating_Score"] is not None:
-            raise HTTPException(409, "Already rated")
+            raise HTTPException(409, "تم التقييم مسبقاً")
         cur.execute("INSERT INTO Ratings (Order_ID, Score) VALUES (%s, %s)", (order_id, body.score))
 
         # restaurant rating = average of all its ratings
@@ -157,4 +165,4 @@ def rate_order(order_id: int, body: RatingIn, user=Depends(require(*RECEIVERS)))
                WHERE User_ID = %s""",
             (order["Owner_User_ID"], order["Owner_User_ID"]),
         )
-    return {"message": "Thank you for rating"}
+    return {}

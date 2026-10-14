@@ -10,13 +10,13 @@ from pymysql.cursors import DictCursor
 from app import config
 
 
-def connect(database=None):
+def connect():
     return pymysql.connect(
         host=config.DB_HOST,
         port=config.DB_PORT,
         user=config.DB_USER,
         password=config.DB_PASSWORD,
-        database=database or config.DB_NAME,
+        database=config.DB_NAME,
         charset="utf8mb4",
         cursorclass=DictCursor,
         autocommit=False,
@@ -57,25 +57,13 @@ def apply_schema(conn):
     path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "db", "schema.sql")
     with open(path, encoding="utf-8") as f:
         sql = f.read()
-    # drop comment lines, then run statement by statement
+    # PyMySQL runs one statement per execute()
     lines = [line for line in sql.splitlines() if not line.strip().startswith("--")]
     with conn.cursor() as cur:
         for statement in "\n".join(lines).split(";"):
             if statement.strip():
                 cur.execute(statement)
-        # columns added after the first release; databases created earlier need them too
-        for statement in UPGRADES:
-            try:
-                cur.execute(statement)
-            except pymysql.err.OperationalError as e:
-                if e.args[0] != 1060:  # 1060 = column already exists
-                    raise
     conn.commit()
-
-
-UPGRADES = [
-    "ALTER TABLE Meals ADD COLUMN Description VARCHAR(500) AFTER Title",
-]
 
 
 def utc_now():

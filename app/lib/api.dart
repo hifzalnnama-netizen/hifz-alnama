@@ -18,32 +18,11 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
-// Server messages shown to the user in Arabic
-const _arabicErrors = <String, String>{
-  'Wrong login details': 'بيانات الدخول غير صحيحة',
+// Server errors arrive in Arabic. Only these codes are translated here, because the app also branches on them.
+const _accountErrors = <String, String>{
   'ACCOUNT_PENDING': 'حسابك قيد المراجعة من الإدارة',
   'ACCOUNT_REJECTED': 'عذراً، تم رفض طلب التوثيق',
   'ACCOUNT_DISABLED': 'تم إيقاف هذا الحساب',
-  'Meal is no longer available': 'عذراً، الوجبة لم تعد متاحة',
-  'Email already registered': 'البريد الإلكتروني مسجل مسبقاً',
-  'Phone already registered': 'رقم الجوال مسجل مسبقاً',
-  'Commercial register already registered': 'رقم السجل التجاري مسجل مسبقاً',
-  'License number already registered': 'رقم الترخيص مسجل مسبقاً',
-  'Please use your corporate email': 'يرجى استخدام البريد الإلكتروني الرسمي للمنشأة',
-  'Wrong code': 'الرمز غير صحيح',
-  'Code expired, request a new one': 'انتهت صلاحية الرمز، اطلب رمزاً جديداً',
-  'No account with this phone, create one first': 'لا يوجد حساب بهذا الرقم، أنشئ حساباً أولاً',
-  'Invalid or expired token': 'انتهت الجلسة، سجّل الدخول مرة أخرى',
-  'Missing token': 'سجّل الدخول أولاً',
-  'Not allowed for this account type': 'هذه العملية غير متاحة لنوع حسابك',
-  'Expiry time must be at least 10 minutes from now': 'وقت الانتهاء يجب أن يكون بعد 10 دقائق على الأقل',
-  'You already have open requests, finish them first': 'لديك طلبات مفتوحة، أكملها أولاً',
-  'Only JPEG, PNG or WEBP images are accepted': 'الصورة يجب أن تكون JPEG أو PNG أو WEBP',
-  'Image is larger than 5 MB': 'حجم الصورة أكبر من 5 ميجابايت',
-  'You can rate after delivery': 'يمكنك التقييم بعد الاستلام',
-  'Already rated': 'تم التقييم مسبقاً',
-  'Google sign-in is not configured on the server': 'الدخول عبر Google غير مفعّل على الخادم بعد',
-  'Apple sign-in is not configured on the server': 'الدخول عبر Apple غير مفعّل على الخادم بعد',
 };
 
 /// One place for every call to the backend. Keeps the token and the server address.
@@ -99,6 +78,7 @@ class Api {
   Future<dynamic> get(String path, {Map<String, String>? query}) => _send('GET', path, query: query);
   Future<dynamic> post(String path, [Object? body]) => _send('POST', path, body: body);
   Future<dynamic> patch(String path, Object body) => _send('PATCH', path, body: body);
+  Future<dynamic> delete(String path) => _send('DELETE', path);
 
   Future<dynamic> _send(String method, String path, {Object? body, Map<String, String>? query}) async {
     final uri = Uri.parse('$baseUrl/api/v1$path').replace(queryParameters: query);
@@ -117,7 +97,13 @@ class Api {
     }
 
     final text = utf8.decode(response.bodyBytes);
-    final data = text.isEmpty ? null : jsonDecode(text);
+    dynamic data;
+    try {
+      data = text.isEmpty ? null : jsonDecode(text);
+    } on FormatException {
+      // a crashed server answers with plain text, not JSON
+      throw ApiException(response.statusCode, 'خطأ في الخادم، حاول مرة أخرى');
+    }
     if (response.statusCode < 400) return data;
 
     // session ended: go back to the start screen
@@ -131,7 +117,7 @@ class Api {
 
     final detail = data is Map ? data['detail'] : null;
     if (detail is String) {
-      throw ApiException(response.statusCode, _arabicErrors[detail] ?? detail, detail);
+      throw ApiException(response.statusCode, _accountErrors[detail] ?? detail, detail);
     }
     // FastAPI validation errors come as a list
     throw ApiException(response.statusCode, 'تأكد من صحة البيانات المدخلة');

@@ -29,6 +29,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     setState(() => loading = true);
     try {
       final res = await Api.instance.post('/auth/password/forgot', {'identifier': identifier.text.trim()});
+      if (!mounted) return;
       setState(() {
         codeSent = true;
         devCode = res['dev_code'];
@@ -85,14 +86,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               if (!codeSent)
                 LoadingButton(label: 'إرسال رمز الاستعادة', loading: loading, onPressed: sendCode)
               else ...[
-                if (devCode != null)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(color: AppColors.mint, borderRadius: BorderRadius.circular(12)),
-                    child: Text('وضع التجربة - الرمز: $devCode',
-                        textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold)),
-                  ),
+                if (devCode != null) DevCodeBox(code: devCode!),
                 const FieldLabel('رمز الاستعادة'),
                 TextFormField(
                   controller: code,
@@ -105,12 +99,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 PasswordField(controller: newPassword, label: 'أدخل كلمة المرور الجديدة', hintOnly: true),
                 const SizedBox(height: 12),
                 const FieldLabel('تأكيد كلمة المرور'),
-                TextFormField(
-                  controller: confirm,
-                  obscureText: true,
-                  decoration: const InputDecoration(hintText: 'أعد إدخال كلمة المرور'),
-                  validator: (v) => v != newPassword.text ? 'كلمتا المرور غير متطابقتين' : null,
-                ),
+                ConfirmPasswordField(controller: confirm, password: newPassword),
                 const SizedBox(height: 18),
                 LoadingButton(label: 'تغيير كلمة المرور', loading: loading, onPressed: reset),
               ],

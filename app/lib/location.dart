@@ -66,7 +66,11 @@ class _LocationPickerState extends State<LocationPicker> {
   @override
   void initState() {
     super.initState();
-    if (widget.initial == null) useMyLocation(quiet: true);
+    if (widget.initial == null) {
+      useMyLocation(quiet: true);
+    } else {
+      widget.onChanged(point);
+    }
   }
 
   // quiet = the automatic try when the screen opens, so no message if it fails
@@ -76,12 +80,12 @@ class _LocationPickerState extends State<LocationPicker> {
     if (!mounted) return;
     setState(() => locating = false);
     if (here == null) {
+      // nothing is reported, so the form keeps asking until the user taps the map
       if (!quiet) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('تعذّر تحديد موقعك، اختر الموقع بالضغط على الخريطة')),
         );
       }
-      widget.onChanged(point);
       return;
     }
     setState(() => point = here);

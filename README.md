@@ -40,8 +40,11 @@ Stop: `docker compose down` (data is kept). Delete all data: `docker compose dow
 | Restaurant (waiting for admin) | `pending@albaha-bakery.sa` | `Demo@12345` |
 | Charity (waiting for admin) | license `CH-2002` | `Demo@12345` |
 
-Four demo meals are placed around Al-Baha.
-OTP and password-reset codes appear on screen as "وضع التجربة" while `DEV_MODE=true`, because no SMS provider is connected.
+Four demo meals are placed around Al-Baha and are re-created whenever they have all expired.
+OTP, email-confirmation and password-reset codes appear on screen as "وضع التجربة" while `DEV_MODE=true`, because no SMS provider is connected.
+A new restaurant confirms its corporate email with such a code before it appears in the admin's verification queue (FR-1).
+
+After editing `backend/db/schema.sql`, run `docker compose down -v` once so the database is created again.
 
 ### Run the acceptance tests (TC-1 … TC-7)
 
@@ -97,6 +100,7 @@ Copy `.env.example` to `.env`, fill in the keys, then run `docker compose up -d`
 | AI food recognition (FR-2)    | `AI_MODE=gemini` + `GEMINI_API_KEY`, or `AI_MODE=vertex` + `GOOGLE_CLOUD_PROJECT`                         | `mock`: a fixed fake answer per photo. Some photos come back with low confidence, which shows the manual-entry flow |
 | Road routes (FR-8)            | `GOOGLE_MAPS_API_KEY` with the **Routes API** enabled                                                     | Nearest-stop-first order, straight lines, ~30 km/h estimate                                                           |
 | Google / Apple sign-in (FR-9) | `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS` + the `google_sign_in` / `sign_in_with_apple` packages in the app | The buttons show "not configured". OTP sign-in works                                                                  |
+| Codes by email                | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` (Brevo: `smtp-relay.brevo.com`, port 587, the SMTP login + SMTP key, a verified sender) | Codes are only shown on screen in `DEV_MODE`                                          |
 
 Map tiles come from OpenStreetMap, so the app needs no Maps key to show maps.
 
@@ -109,7 +113,7 @@ backend/app/
   main.py              API gateway: one FastAPI app, one router per service
   routers/auth.py      Auth & authorization (register, login, OTP, OAuth, reset)
   routers/meals.py     Meal listing & lifecycle (scan, commit, nearby, atomic reserve)
-  routers/orders.py    Routes, driver, delivery status, rating
+  routers/orders.py    Routes, driver, delivery status, cancel, rating
   routers/notifications.py
   routers/admin.py     Verification queue, users, impact analytics
   services/ai.py       AI ingestion (mock / Gemini / Vertex AI)
@@ -118,6 +122,7 @@ backend/app/
   db.py                MySQL connection helper
 backend/db/schema.sql  All tables (3NF)
 backend/tests/         Acceptance tests from Table 6.1
+docs/                  The report, the presentation and the figures the code comments refer to
 
 app/lib/
   main.dart, api.dart, theme.dart, widgets.dart, location.dart, constants.dart
@@ -140,6 +145,8 @@ app/lib/
 | Real-time push             | App checks `/notifications` every 15 s                    | No Firebase setup needed. The delay is at most 15 seconds |
 | Google Maps tiles          | OpenStreetMap tiles in the app, Google Routes on the server | Works without a key on every device                       |
 | `EXPIRED` status         | Set automatically before every meals query                  | No background job needed                                  |
+| Server messages          | Error texts are Arabic on the server                        | The UI is Arabic only, so no translation table in the app |
+| Sample screens           | Admin dashboard, PDF report, register and donation screens follow the presentation (`docs/`) | Same look the committee saw |
 
 Atomic reservation (FR-7, TC-3) is a single SQL update in [`routers/meals.py`](backend/app/routers/meals.py):
 

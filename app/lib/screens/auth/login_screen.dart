@@ -22,7 +22,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final formKey = GlobalKey<FormState>();
   final identifier = TextEditingController();
   final password = TextEditingController();
-  bool hidePassword = true;
   bool loading = false;
 
   String get type => widget.userType;
@@ -55,7 +54,7 @@ class _LoginScreenState extends State<LoginScreen> {
         _ => '🛡️',
       };
 
-  bool get isPhone => RegExp(r'^\+?[0-9]{9,15}$').hasMatch(identifier.text.trim());
+  bool get isPhone => phoneField(identifier.text) == null;
 
   Future<void> login() async {
     if (!formKey.currentState!.validate()) return;
@@ -129,14 +128,7 @@ class _LoginScreenState extends State<LoginScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
             children: [
-              Center(
-                child: EmojiAvatar(
-                  picture,
-                  size: 100,
-                  background: const Color(0xFFDDEFE3),
-                  child: type == 'RESTAURANT' ? const ShopPicture(size: 62) : null,
-                ),
-              ),
+              Center(child: EmojiAvatar(picture, size: 100, background: const Color(0xFFDDEFE3))),
               const SizedBox(height: 14),
               Text(
                 title,
@@ -152,19 +144,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 validator: requiredField,
               ),
               const SizedBox(height: 14),
-              TextFormField(
-                controller: password,
-                obscureText: hidePassword,
-                decoration: InputDecoration(
-                  hintText: 'كلمة المرور',
-                  suffixIcon: IconButton(
-                    icon: Icon(hidePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined, color: Colors.black45),
-                    onPressed: () => setState(() => hidePassword = !hidePassword),
-                  ),
-                ),
-                // individuals may leave it empty to get an OTP code
-                validator: type == 'INDIVIDUAL' ? null : requiredField,
-              ),
+              // individuals may leave it empty to get an OTP code
+              PasswordField(controller: password, hintOnly: true, required: type != 'INDIVIDUAL'),
               if (type != 'ADMIN')
                 Align(
                   alignment: AlignmentDirectional.centerStart,

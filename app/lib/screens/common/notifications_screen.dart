@@ -19,6 +19,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     'RESERVED': Icons.bookmark_added_outlined,
     'EN_ROUTE': Icons.local_shipping_outlined,
     'DELIVERED': Icons.check_circle_outline,
+    'CANCELLED': Icons.undo,
     'NEW_MEAL': Icons.restaurant_outlined,
     'VERIFICATION': Icons.verified_outlined,
   };

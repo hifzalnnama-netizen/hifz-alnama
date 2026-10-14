@@ -25,7 +25,7 @@ class _Section {
   const _Section(this.title, this.icon, this.page);
 }
 
-/// Admin area with the green side menu from the "Dashboard (Admin)" sample screen.
+/// Admin area with the green side menu from docs/report_extracted/figures/pres_sample_dashboard_report.jpg.
 /// Phones open the menu from the ☰ button, wide screens keep it open.
 class AdminShell extends StatefulWidget {
   const AdminShell({super.key});
@@ -93,7 +93,7 @@ class _AdminShellState extends State<AdminShell> {
   }
 }
 
-/// Four number tiles + monthly chart, like the sample dashboard.
+/// Four number tiles + monthly line chart, like the sample dashboard.
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
 
@@ -417,7 +417,7 @@ Future<Uint8List> buildReportPdf(List<MapEntry<String, String>> rows, String per
   return doc.save();
 }
 
-/// "Donation Report" sample screen: pick a period, see totals, download a PDF.
+/// "Donation Report" from the same sample: pick a period, see totals, download a PDF.
 class ReportScreen extends StatefulWidget {
   const ReportScreen({super.key});
 

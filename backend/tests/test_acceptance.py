@@ -8,10 +8,11 @@ from datetime import datetime, timedelta, timezone
 import jwt
 
 from app import config, db
+from app.services import ai
 from tests.conftest import ALBAHA, PASSWORD, auth, unique_digits
 
 
-def test_tc1_restaurant_signup_is_pending(client):
+def test_tc1_restaurant_signup_is_pending(client, admin_token):
     email = f"tc1{unique_digits(6)}@restaurant.sa"
     r = client.post("/api/v1/auth/register/restaurant", json={
         "name": "مطعم", "email": email, "password": PASSWORD, "commercial_register": unique_digits(10),
@@ -22,6 +23,13 @@ def test_tc1_restaurant_signup_is_pending(client):
     login = client.post("/api/v1/auth/login", json={"user_type": "RESTAURANT", "identifier": email, "password": PASSWORD})
     assert login.status_code == 403
     assert login.json()["detail"] == "ACCOUNT_PENDING"
+
+    # the admin sees the request only after the corporate email is confirmed
+    pending = lambda: [u["Email"] for u in client.get("/api/v1/admin/verifications", headers=auth(admin_token)).json()]
+    assert email not in pending()
+    assert client.post("/api/v1/auth/verify-email", json={"email": email, "code": "000000"}).status_code == 400
+    assert client.post("/api/v1/auth/verify-email", json={"email": email, "code": r.json()["dev_code"]}).status_code == 200
+    assert email in pending()
 
 
 def test_tc1_personal_email_is_refused(client):
@@ -37,8 +45,7 @@ def test_tc2_ai_scan_returns_category_and_quantity(client, make_restaurant):
     r = client.post("/api/v1/meals/scan", headers=auth(token), json={"image_base64": base64.b64encode(fake_jpeg).decode()})
     assert r.status_code == 200, r.text
     body = r.json()
-    categories = [c["code"] for c in client.get("/api/v1/meals/categories").json()]
-    assert body["category"] in categories
+    assert body["category"] in ai.CATEGORIES
     assert body["quantity"] > 0
     assert 0 <= body["confidence"] <= 1
     assert body["image_url"].startswith("/uploads/")
@@ -78,7 +85,7 @@ def test_tc3_loser_gets_no_longer_available(client, make_restaurant, make_charit
     assert client.post(f"/api/v1/meals/{meal_id}/reserve", headers=auth(make_charity())).status_code == 201
     r = client.post(f"/api/v1/meals/{meal_id}/reserve", headers=auth(make_charity()))
     assert r.status_code == 409
-    assert r.json()["detail"] == "Meal is no longer available"
+    assert r.json()["detail"] == "عذراً، الوجبة لم تعد متاحة"
 
 
 def test_tc4_route_for_reserved_meal(client, make_restaurant, make_charity, make_meal):
@@ -115,7 +122,7 @@ def test_tc5_invalid_and_expired_tokens(client):
     )
     r = client.get("/api/v1/admin/analytics", headers=auth(expired))
     assert r.status_code == 401
-    assert r.json()["detail"] == "Invalid or expired token"
+    assert r.json()["detail"] == "انتهت الجلسة، سجّل الدخول مرة أخرى"
 
 
 def test_tc5_wrong_role_is_forbidden(client, make_individual):
@@ -159,6 +166,7 @@ def test_nearby_is_sorted_and_filtered(client, make_restaurant, make_charity, ma
     meals = client.get("/api/v1/meals/nearby", headers=auth(charity), params={"category": "SWEETS", "min_qty": 8}).json()["meals"]
     distances = [m["Distance_KM"] for m in meals]
     assert distances == sorted(distances)
+    assert [m["Title"] for m in meals][:2] == ["قريب", "بعيد"]
     assert all(m["AI_Category"] == "SWEETS" and m["Quantity_KG"] >= 8 for m in meals)
 
 
@@ -195,7 +203,7 @@ def test_full_delivery_flow_with_notifications_and_rating(client, make_restauran
     assert me["restaurant"]["Rating"] == 4
 
     stats = client.get("/api/v1/admin/analytics", headers=auth(admin_token)).json()
-    assert stats["meals_rescued"] >= 1 and stats["kg_rescued"] >= 5
+    assert stats["completed_donations"] >= 1 and stats["rescued_kg"] >= 5
 
 
 def test_otp_wrong_code_and_password_reset(client):
@@ -213,11 +221,16 @@ def test_otp_wrong_code_and_password_reset(client):
     assert login.status_code == 200
 
 
-def test_individual_request_limit(client, make_restaurant, make_individual, make_meal):
+def test_individual_request_limit_and_cancel(client, make_restaurant, make_individual, make_meal):
     restaurant, person = make_restaurant(), make_individual()
     meals = [make_meal(restaurant) for _ in range(3)]
-    codes = [client.post(f"/api/v1/meals/{m}/reserve", headers=auth(person)).status_code for m in meals]
-    assert codes == [201, 201, 400]
+    results = [client.post(f"/api/v1/meals/{m}/reserve", headers=auth(person)).json() for m in meals]
+    assert [r.get("order_id") is not None for r in results] == [True, True, False]
+
+    # cancelling gives the meal back and frees a slot
+    assert client.delete(f"/api/v1/orders/{results[0]['order_id']}", headers=auth(person)).status_code == 200
+    assert client.get(f"/api/v1/meals/{meals[0]}", headers=auth(person)).json()["Status"] == "AVAILABLE"
+    assert client.post(f"/api/v1/meals/{meals[2]}/reserve", headers=auth(person)).status_code == 201
 
 
 def test_admin_reject_blocks_login(client, admin_token):

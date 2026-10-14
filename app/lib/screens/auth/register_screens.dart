@@ -8,7 +8,8 @@ import '../../widgets.dart';
 import 'otp_screen.dart';
 import 'pending_screen.dart';
 
-/// "Create Account" for restaurants and charities, laid out like the Register Page sample.
+/// "Create Account" for restaurants and charities, laid out like the Register Page in
+/// docs/report_extracted/figures/pres_sample_input_screens.jpg.
 /// The extra fields under "Register as" are required by FR-1 (CR number) and FR-5 (license).
 class RegisterScreen extends StatefulWidget {
   final String role; // RESTAURANT or CHARITY
@@ -44,7 +45,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     setState(() => loading = true);
     try {
       if (isRestaurant) {
-        await Api.instance.post('/auth/register/restaurant', {
+        final res = await Api.instance.post('/auth/register/restaurant', {
           'name': name.text.trim(),
           'email': email.text.trim(),
           'password': password.text,
@@ -53,6 +54,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
           'lat': location!.latitude,
           'lng': location!.longitude,
         });
+        // FR-1: the corporate email is confirmed with a code before the admin reviews the account
+        if (!mounted) return;
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => OtpScreen(email: email.text.trim(), devCode: res['dev_code'])),
+        );
+        return;
       } else {
         await Api.instance.post('/auth/register/charity', {
           'name': name.text.trim(),
@@ -109,12 +117,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               PasswordField(controller: password, label: 'أدخل كلمة المرور', hintOnly: true),
               const SizedBox(height: 12),
               const FieldLabel('تأكيد كلمة المرور'),
-              TextFormField(
-                controller: confirm,
-                obscureText: true,
-                decoration: const InputDecoration(hintText: 'أعد إدخال كلمة المرور'),
-                validator: (v) => v != password.text ? 'كلمتا المرور غير متطابقتين' : null,
-              ),
+              ConfirmPasswordField(controller: confirm, password: password),
               const SizedBox(height: 14),
               const FieldLabel('التسجيل كـ:'),
               RadioGroup<String>(
@@ -159,6 +162,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
               ],
               const SizedBox(height: 12),
+              // the restaurant's location is offered as the pick-up point of every meal it adds
               FieldLabel(isRestaurant ? 'موقع المطعم' : 'مقر الجمعية'),
               LocationPicker(onChanged: (p) => location = p),
               if (!isRestaurant) ...[
@@ -256,12 +260,7 @@ class _RegisterIndividualScreenState extends State<RegisterIndividualScreen> {
               PasswordField(controller: password, label: 'أدخل كلمة المرور', required: false, hintOnly: true),
               const SizedBox(height: 12),
               const FieldLabel('تأكيد كلمة المرور'),
-              TextFormField(
-                controller: confirm,
-                obscureText: true,
-                decoration: const InputDecoration(hintText: 'أعد إدخال كلمة المرور'),
-                validator: (v) => (v ?? '') != password.text ? 'كلمتا المرور غير متطابقتين' : null,
-              ),
+              ConfirmPasswordField(controller: confirm, password: password),
               const SizedBox(height: 20),
               LoadingButton(label: 'تسجيل', loading: loading, onPressed: submit),
               const SizedBox(height: 16),

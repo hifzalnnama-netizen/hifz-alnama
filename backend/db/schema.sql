@@ -1,6 +1,7 @@
 -- Hifz Al-Na'ma database (MySQL 8, 3NF).
 -- Based on Table 5.1 of the report, plus the gaps listed in REQUIREMENTS.md section 8.2.
 -- The API runs this file on startup, so every statement must be safe to run twice.
+-- After changing a table here, run `docker compose down -v` once to rebuild the database.
 -- All times are stored in UTC.
 
 CREATE TABLE IF NOT EXISTS Users (
@@ -11,6 +12,7 @@ CREATE TABLE IF NOT EXISTS Users (
   Password_Hash       VARCHAR(255) NULL,          -- NULL for OTP / Google / Apple users
   User_Type           ENUM('RESTAURANT','CHARITY','INDIVIDUAL','ADMIN') NOT NULL,
   Verification_Status ENUM('PENDING','APPROVED','REJECTED') NOT NULL DEFAULT 'APPROVED',
+  Email_Verified      BOOLEAN NOT NULL DEFAULT FALSE,     -- restaurants confirm their email with a code (FR-1)
   Is_Active           BOOLEAN NOT NULL DEFAULT TRUE,
   Created_At          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -102,11 +104,11 @@ CREATE TABLE IF NOT EXISTS Notifications (
   FOREIGN KEY (User_ID) REFERENCES Users(User_ID)
 );
 
--- One-time codes for OTP sign-in and password reset. Only a hash of the code is kept.
+-- One-time codes for OTP sign-in, password reset and email confirmation. Only a hash of the code is kept.
 CREATE TABLE IF NOT EXISTS Otp_Codes (
   Otp_ID      INT AUTO_INCREMENT PRIMARY KEY,
   User_ID     INT NOT NULL,
-  Purpose     ENUM('LOGIN','RESET') NOT NULL,
+  Purpose     ENUM('LOGIN','RESET','VERIFY') NOT NULL,
   Code_Hash   VARCHAR(64) NOT NULL,
   Expires_At  DATETIME NOT NULL,
   Attempts    INT NOT NULL DEFAULT 0,

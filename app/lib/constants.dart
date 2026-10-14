@@ -1,6 +1,6 @@
 import 'package:latlong2/latlong.dart';
 
-// Must match CATEGORIES in backend/app/services/ai.py
+// Same codes as CATEGORIES in backend/app/services/ai.py (the server validates them)
 const categories = <String, String>{
   'COOKED_MEALS': 'وجبات مطبوخة',
   'RICE_GRAINS': 'أرز وحبوب',

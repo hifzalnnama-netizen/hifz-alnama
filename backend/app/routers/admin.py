@@ -5,7 +5,9 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from app import config
 from app.db import get_cursor, out_all, utc_now
+from app.routers.meals import expire_old_meals
 from app.security import require
 from app.services import email
 from app.services.notify import notify
@@ -28,26 +30,27 @@ class UserUpdate(BaseModel):
 
 @router.get("/verifications")
 def pending_verifications(admin=Depends(require("ADMIN"))):
+    # a restaurant appears only after it confirmed its corporate email (FR-1)
     with get_cursor() as cur:
-        cur.execute(USER_SQL + " WHERE u.Verification_Status = 'PENDING' ORDER BY u.Created_At")
+        cur.execute(
+            USER_SQL + """ WHERE u.Verification_Status = 'PENDING'
+                           AND (u.User_Type = 'CHARITY' OR u.Email_Verified)
+                           ORDER BY u.Created_At"""
+        )
         return out_all(cur.fetchall())
 
 
 def set_verification(user_id, status):
     with get_cursor() as cur:
-        affected = cur.execute(
-            """UPDATE Users SET Verification_Status = %s
-               WHERE User_ID = %s AND User_Type IN ('RESTAURANT', 'CHARITY')""",
-            (status, user_id),
-        )
-        if affected == 0:
-            raise HTTPException(404, "Institution not found")
+        cur.execute("SELECT Email FROM Users WHERE User_ID = %s AND User_Type IN ('RESTAURANT', 'CHARITY')", (user_id,))
+        row = cur.fetchone()
+        if row is None:
+            raise HTTPException(404, "المنشأة غير موجودة")
+        cur.execute("UPDATE Users SET Verification_Status = %s WHERE User_ID = %s", (status, user_id))
         message = "تم توثيق حسابك، يمكنك الآن تسجيل الدخول" if status == "APPROVED" else "عذراً، تم رفض طلب التوثيق"
         notify(cur, user_id, "VERIFICATION", message)
-        cur.execute("SELECT Email FROM Users WHERE User_ID = %s", (user_id,))
-        to = cur.fetchone()["Email"]
     # they can't sign in before approval, so the email is how they find out
-    email.send(to, "حالة طلب التوثيق - حفظ النعمة", message)
+    email.send(row["Email"], "حالة طلب التوثيق - حفظ النعمة", message)
     return {"user_id": user_id, "verification_status": status}
 
 
@@ -74,12 +77,12 @@ def users(user_type: Optional[Literal["RESTAURANT", "CHARITY", "INDIVIDUAL", "AD
 @router.patch("/users/{user_id}")
 def update_user(user_id: int, body: UserUpdate, admin=Depends(require("ADMIN"))):
     if user_id == admin["User_ID"]:
-        raise HTTPException(400, "You cannot disable your own account")
+        raise HTTPException(400, "لا يمكنك إيقاف حسابك")
     with get_cursor() as cur:
-        if cur.execute("UPDATE Users SET Is_Active = %s WHERE User_ID = %s", (body.is_active, user_id)) == 0:
-            cur.execute("SELECT 1 FROM Users WHERE User_ID = %s", (user_id,))
-            if cur.fetchone() is None:
-                raise HTTPException(404, "User not found")
+        cur.execute("SELECT 1 FROM Users WHERE User_ID = %s", (user_id,))
+        if cur.fetchone() is None:
+            raise HTTPException(404, "المستخدم غير موجود")
+        cur.execute("UPDATE Users SET Is_Active = %s WHERE User_ID = %s", (body.is_active, user_id))
     return {"user_id": user_id, "is_active": body.is_active}
 
 
@@ -109,10 +112,8 @@ def meal_totals(cur, where="1=1", params=()):
 @router.get("/analytics")
 def analytics(admin=Depends(require("ADMIN"))):
     with get_cursor() as cur:
+        expire_old_meals(cur)
         totals = meal_totals(cur)
-
-        cur.execute("SELECT User_Type, COUNT(*) AS n FROM Users GROUP BY User_Type")
-        users_by_type = {r["User_Type"]: r["n"] for r in cur.fetchall()}
 
         cur.execute("SELECT COUNT(*) AS n FROM Users WHERE Verification_Status = 'PENDING'")
         pending_verifications = cur.fetchone()["n"]
@@ -143,21 +144,24 @@ def analytics(admin=Depends(require("ADMIN"))):
         **totals,
         "active_charities": active_charities,
         "pending_verifications": pending_verifications,
-        "users_by_type": users_by_type,
         "monthly": monthly,
-        "meals_rescued": totals["completed_donations"],
-        "kg_rescued": totals["rescued_kg"],
         "co2_avoided_kg": round(totals["rescued_kg"] * CO2_PER_KG_FOOD, 1),
     }
 
 
 @router.get("/report")
 def donation_report(date_from: date, date_to: date, admin=Depends(require("ADMIN"))):
-    """Donation report for a date range (both days included)."""
+    """Donation report for a date range (both days included, in local time)."""
     if date_to < date_from:
-        raise HTTPException(400, "date_to must be after date_from")
+        raise HTTPException(400, "تاريخ النهاية قبل تاريخ البداية")
     with get_cursor() as cur:
-        totals = meal_totals(cur, "Created_At >= %s AND Created_At < %s", (date_from, date_to + timedelta(days=1)))
+        expire_old_meals(cur)
+        # Created_At is UTC, the admin picks local calendar days
+        totals = meal_totals(
+            cur,
+            "CONVERT_TZ(Created_At, '+00:00', %s) >= %s AND CONVERT_TZ(Created_At, '+00:00', %s) < %s",
+            (config.LOCAL_TZ, date_from, config.LOCAL_TZ, date_to + timedelta(days=1)),
+        )
     return {"date_from": date_from.isoformat(), "date_to": date_to.isoformat(), **totals}
 
 
@@ -170,6 +174,7 @@ def all_meals(status: Optional[Literal["AVAILABLE", "RESERVED", "DELIVERED", "EX
              LEFT JOIN Orders o ON o.Meal_ID = m.Meal_ID
              LEFT JOIN Users r ON r.User_ID = o.Requester_User_ID"""
     with get_cursor() as cur:
+        expire_old_meals(cur)
         if status:
             cur.execute(sql + " WHERE m.Status = %s ORDER BY m.Created_At DESC LIMIT 200", (status,))
         else:

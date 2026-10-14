@@ -41,14 +41,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         Center(
           child: EmojiAvatar(
             switch (user['user_type']) {
-              'RESTAURANT' => '👨‍🍳',
+              'RESTAURANT' => '🏪',
               'CHARITY' => '🤲',
               'ADMIN' => '🛡️',
               _ => '🧑',
             },
             size: 96,
             background: AppColors.mint,
-            child: user['user_type'] == 'RESTAURANT' ? const ShopPicture(size: 60) : null,
           ),
         ),
         const SizedBox(height: 12),

@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../api.dart';
+import '../../constants.dart';
 import '../../location.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
@@ -27,8 +28,8 @@ class _RouteScreenState extends State<RouteScreen> {
   }
 
   Future<void> load() async {
-    // start from the courier's position if we have it, otherwise the charity's address
-    final here = await currentLocation();
+    // start from the courier's position; charities fall back to their address, individuals to the city centre
+    final here = await currentLocation() ?? (Api.instance.user?['user_type'] == 'CHARITY' ? null : defaultCenter);
     final query = here == null ? null : {'lat': '${here.latitude}', 'lng': '${here.longitude}'};
     final path = widget.orderId == null ? '/orders/route' : '/orders/${widget.orderId}/route';
     try {
@@ -39,8 +40,11 @@ class _RouteScreenState extends State<RouteScreen> {
     }
   }
 
+  // Google Maps links take at most 9 waypoints
+  static const maxWaypoints = 9;
+
   void openInGoogleMaps() {
-    final stops = route!['stops'] as List;
+    final stops = (route!['stops'] as List).take(maxWaypoints).toList();
     final points = (route!['polyline'] as List).map((p) => '${p[0]},${p[1]}').toList();
     final url = Uri.https('www.google.com', '/maps/dir/', {
       'api': '1',
@@ -108,6 +112,12 @@ class _RouteScreenState extends State<RouteScreen> {
                   padding: EdgeInsets.only(top: 6),
                   child: Text('مسار تقريبي (خط مستقيم). أضف مفتاح Google Maps للخادم لمسار الطرق الفعلي.',
                       textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.black54)),
+                ),
+              if (stops.length > maxWaypoints)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('خرائط Google تعرض أول $maxWaypoints نقاط فقط.',
+                      textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: Colors.black54)),
                 ),
               const SizedBox(height: 10),
               ElevatedButton.icon(

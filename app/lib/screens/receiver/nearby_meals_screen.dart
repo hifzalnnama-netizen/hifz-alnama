@@ -61,11 +61,12 @@ class _NearbyMealsScreenState extends State<NearbyMealsScreen> {
     }
   }
 
-  Future<void> reserve(Map meal) async {
+  Future<void> reserve(BuildContext sheetContext, Map meal) async {
+    // close the sheet first, so a late answer can never pop the home screen
+    Navigator.pop(sheetContext);
     try {
       final res = await Api.instance.post('/meals/${meal['Meal_ID']}/reserve');
       if (!mounted) return;
-      Navigator.pop(context);
       await showSuccessDialog(
         context,
         title: isCharity ? 'تم حجز الوجبة' : 'تم إرسال طلبك',
@@ -79,20 +80,26 @@ class _NearbyMealsScreenState extends State<NearbyMealsScreen> {
         },
       );
     } on ApiException catch (e) {
-      if (!mounted) return;
-      Navigator.pop(context);
-      showMessage(context, e, error: true);
+      if (mounted) showMessage(context, e, error: true);
     }
     load();
   }
 
   String donorLabel(Map meal) => meal['Donor_Type'] == 'INDIVIDUAL' ? 'المتبرع' : 'المطعم';
 
-  void openMeal(Map meal) {
+  Future<void> openMeal(Map listRow) async {
+    // fresh copy from the server: current status and the donor's rating
+    Map meal = listRow;
+    try {
+      meal = {...listRow, ...await Api.instance.get('/meals/${listRow['Meal_ID']}')};
+    } catch (_) {
+      // the list row is enough to show the sheet
+    }
+    if (!mounted) return;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (context) => SafeArea(
+      builder: (sheetContext) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -109,13 +116,15 @@ class _NearbyMealsScreenState extends State<NearbyMealsScreen> {
               Text('الكمية: ${meal['Quantity_KG']} كجم'),
               Text('الانتهاء: ${formatTime(meal['Expiry_Time'])}  (${timeLeft(meal['Expiry_Time'])})'),
               Text('${donorLabel(meal)}: ${meal['Donor_Name']}'),
+              if (meal['Donor_Rating'] != null && meal['Donor_Rating'] > 0)
+                Text('تقييم المطعم: ${(meal['Donor_Rating'] as num).toStringAsFixed(1)} ★', style: const TextStyle(color: AppColors.orange)),
               Text('المسافة: ${meal['Distance_KM']} كم'),
               if ((meal['Description'] ?? '').toString().isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Text(meal['Description'], style: const TextStyle(color: Colors.black87)),
               ],
               const SizedBox(height: 20),
-              ElevatedButton(onPressed: () => reserve(meal), child: Text(isCharity ? 'حجز الوجبة' : 'طلب الوجبة')),
+              ElevatedButton(onPressed: () => reserve(sheetContext, meal), child: Text(isCharity ? 'حجز الوجبة' : 'طلب الوجبة')),
             ],
           ),
         ),
@@ -148,7 +157,7 @@ class _NearbyMealsScreenState extends State<NearbyMealsScreen> {
     );
   }
 
-  // same layout as the "Available Donations" sample screen
+  // same layout as "Available Donations" in docs/report_extracted/figures/pres_sample_input_screens.jpg
   Widget _card(Map meal) {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -178,15 +187,7 @@ class _NearbyMealsScreenState extends State<NearbyMealsScreen> {
             ),
             Align(
               alignment: AlignmentDirectional.centerEnd,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.darkGreen,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  visualDensity: VisualDensity.compact,
-                ),
-                onPressed: () => openMeal(meal),
-                child: const Text('عرض التفاصيل'),
-              ),
+              child: CardButton(label: 'عرض التفاصيل', onPressed: () => openMeal(meal)),
             ),
           ],
         ),
