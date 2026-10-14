@@ -7,6 +7,7 @@ os.environ["SEED_DEMO"] = "false"
 os.environ["AI_MODE"] = "mock"
 os.environ["DEV_MODE"] = "true"
 os.environ["GOOGLE_MAPS_API_KEY"] = ""
+os.environ["SMTP_HOST"] = ""  # tests must never send real emails
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

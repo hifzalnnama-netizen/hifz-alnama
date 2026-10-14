@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from app import config, db
 from app.routers import admin, auth, meals, notifications, orders
 from app.seed import seed
+from app.services import email
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -38,4 +39,9 @@ app.mount("/uploads", StaticFiles(directory=config.UPLOAD_DIR), name="uploads")
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "ai_mode": config.AI_MODE, "maps": "google" if config.GOOGLE_MAPS_API_KEY else "local"}
+    return {
+        "status": "ok",
+        "ai_mode": config.AI_MODE,
+        "maps": "google" if config.GOOGLE_MAPS_API_KEY else "local",
+        "email": email.enabled(),
+    }

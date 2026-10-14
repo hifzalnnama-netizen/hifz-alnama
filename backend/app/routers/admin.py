@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from app.db import get_cursor, out_all, utc_now
 from app.security import require
+from app.services import email
 from app.services.notify import notify
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -43,6 +44,10 @@ def set_verification(user_id, status):
             raise HTTPException(404, "Institution not found")
         message = "تم توثيق حسابك، يمكنك الآن تسجيل الدخول" if status == "APPROVED" else "عذراً، تم رفض طلب التوثيق"
         notify(cur, user_id, "VERIFICATION", message)
+        cur.execute("SELECT Email FROM Users WHERE User_ID = %s", (user_id,))
+        to = cur.fetchone()["Email"]
+    # they can't sign in before approval, so the email is how they find out
+    email.send(to, "حالة طلب التوثيق - حفظ النعمة", message)
     return {"user_id": user_id, "verification_status": status}
 
 

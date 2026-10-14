@@ -13,6 +13,7 @@ from pydantic import BaseModel, EmailStr, Field
 from app import config
 from app.db import get_cursor, out, utc_now
 from app.security import check_password, create_token, current_user, hash_password
+from app.services import email
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 log = logging.getLogger("auth")
@@ -129,15 +130,17 @@ def find_user(cur, identifier):
 
 
 def send_code(cur, user, purpose):
-    """Creates a 6 digit code. Real SMS/email sending is not connected yet,
-    so in DEV_MODE the code is returned to the app and printed in the log."""
+    """Creates a 6 digit code and emails it when the user has an email and SMTP is set up.
+    SMS is not connected yet, so in DEV_MODE the code is also returned to the app and logged."""
     code = f"{secrets.randbelow(1_000_000):06d}"
     cur.execute("UPDATE Otp_Codes SET Used = TRUE WHERE User_ID = %s AND Purpose = %s", (user["User_ID"], purpose))
     cur.execute(
         "INSERT INTO Otp_Codes (User_ID, Purpose, Code_Hash, Expires_At) VALUES (%s, %s, %s, %s)",
         (user["User_ID"], purpose, hashlib.sha256(code.encode()).hexdigest(), utc_now() + timedelta(minutes=5)),
     )
-    log.info("%s code for user %s: %s", purpose, user["User_ID"], code)
+    if config.DEV_MODE:
+        log.info("%s code for user %s: %s", purpose, user["User_ID"], code)
+    email.send_code(user["Email"], code, purpose)
     return code
 
 
