@@ -1,0 +1,11 @@
+{
+  "files.exclude": {
+    "**/.dart_tool": true,
+    "**/build": true,
+    "**/__pycache__": true,
+    "**/.pytest_cache": true,
+    "**/.idea": true,
+    "**/*.iml": true,
+    "app/.flutter-plugins-dependencies": true
+  }
+}
