@@ -1,0 +1,413 @@
+of Saudi ArabiaKingdom of Saudi ArabiaMinistry of EducationAl-Baha UniversityFaculty of Computing and InformationDepartment of Computer ScienceKingdom of Saudi ArabiaMinistry of EducationAl-Baha UniversityFaculty of Computing and InformationDepartment of Computer Scienceالمملكة العربية السعوديةوزارة التعليمجامعة الباحةكلية الحاسبات والمعلوماتقسم علوم الحاسباتالمملكة العربية السعوديةوزارة التعليمجامعة الباحةكلية الحاسبات والمعلوماتقسم علوم الحاسبات
+Final Year Project Report
+Senior Project for CS 1
+CRN: ………
+Submitted in partial satisfaction of the requirements for the
+Degree of bachelor's in computer science
+Entitled:
+Development of an Intelligent System for Surplus Food
+Management and Preservation (Hifz Al-Na’ma)
+Computer Science
+Al-Baha University
+Undertaken by:
+Nawaf bin Salem bin Ali Al-Salem Al-Ghamdi
+Ahmed bin Mohammed bin Ahmed Al-‘Amri Al-Zahrani
+Sa’dullah bin Saleh bin Musa Al-Zahrani
+Nawaf bin Musleh bin ‘Abdullah Abu-Jabal
+Saleh Yusuf bin Saleh Al-Musa
+Supervised by:
+Dr. Majzoob Kamal Aldein Omer Abdalrahman
+Department of Computer Science
+June 2026
+[Heading1] Final Approval
+Certified that we have read this project report submitted by the above-named students, and in our judgment it fulfils a sufficient standard to warrant its acceptance in partial fulfillment of the requirements for the Degree of Bachelor in Computer Science
+Committee:
+Examiner 1____________________________
+(Examiner Name)
+Designation
+Examiner 2____________________________
+(Examiner Name)
+Designation
+Supervisor____________________________
+Dr. Majzoob Kamal Aldein Omer Abdalrahman
+Designation
+[Heading1] Project Brief
+<<TABLE>>
+Project Title | Development of an Intelligent System for Surplus Food Management and Preservation (Hifz Al-Na’ma)
+Department Name | Department of Computer Science
+Undertaken By | Nawaf bin Salem Al-Ghamdi Ahmed bin Mohammed Al-Zahrani Sa’dullah bin Saleh Al-Zahrani Nawaf bin Musleh Abu-Jabal Saleh Yusuf Al-Musa
+Supervised By | Dr. Majzoob Kamal Aldein Omer Abdalrahman Department of Computer Science Al-Baha University
+Started On | 25 Dhu al-Qi’dah 1447 H
+Completed On | End of the current academic semester (CIS Graduation Project I)
+Computer Used | Personal workstation / laptop (development environment)
+Source Languages | Dart (Flutter), Python (FastAPI), SQL (MySQL)
+Operating System | Cross-platform: Android, iOS (clients); Linux (cloud server)
+Tools Used | Visual Studio Code, GitHub Copilot, Cursor AI, Flutter SDK, Google Cloud (Vertex AI / Vision, Maps APIs)
+<<END>>
+[Heading1] Acknowledgements
+First and foremost, all praise and gratitude are due to Allah Almighty, who granted us the health, strength, and determination to complete this work.
+We would like to express our sincere appreciation to our supervisor, Dr. Majzoob Kamal Aldein Omer Abdalrahman, for his continuous guidance, valuable feedback, and constant encouragement throughout every stage of this project. His insightful advice greatly shaped the direction and quality of this work.
+We extend our gratitude to the Faculty of Computer Science and Information Technology and the Department of Computer Information Systems at Al-Baha University for providing an environment that supports innovation and learning. We also thank all the faculty members who contributed to building our knowledge and skills over the course of our study.
+Finally, we are deeply grateful to our families for their patience, support, and unwavering belief in us throughout our academic journey.
+[Heading1] Dedication
+We dedicate this project to our beloved parents,
+whose prayers and sacrifices have been the foundation of our success;
+to our teachers, who lit the path of knowledge before us;
+and to every hand that works to preserve God’s blessings and feed those in need.
+[Heading1] Abstract
+Food preservation and surplus-redistribution programs carry profound socioeconomic significance in Saudi Arabia, aligning closely with Islamic values and with the sustainability and zero-waste objectives of Saudi Vision 2030. Despite this, the redistribution of surplus food still relies heavily on fragmented, manual processes. Communication between food establishments and charitable organizations is slow, and the manual effort required to record, categorize, and verify food before it spoils often causes perfectly edible meals to be discarded.
+To address these structural problems, this project proposes Hifz Al-Na’ma, an intelligent, cross-platform mobile ecosystem powered by Artificial Intelligence (AI) that automates and optimizes coordination between restaurants, charitable organizations, and individual donors and beneficiaries. The system provides three dedicated, role-based interfaces. Food establishments can use their smartphone camera to trigger a computer-vision service that automatically categorizes food types and estimates quantities, dramatically reducing manual data-entry time. Charitable organizations receive a smart dashboard to instantly reserve available meals, optimize courier dispatch routes through geospatial path-finding, and preserve food safety. Individuals can donate homemade surplus or request nearby distributions. By shifting charitable logistics toward data-driven operations, the system generates measurable impact metrics and systematically reduces avoidable food waste over time.
+This report covers the first phase of the project (CIS Graduation Project I): the feasibility study, requirements engineering, system analysis, and the complete software design, together with a detailed implementation and testing plan for the subsequent development phase.
+Keywords: Food Preservation, Food-Waste Reduction, Artificial Intelligence, Computer Vision, Charitable Logistics, Mobile Application, Saudi Vision 2030, Geospatial Optimization.
+[Heading1] Table of Contents
+(In Microsoft Word, right-click the table above and choose “Update Field” → “Update entire table” to generate page numbers.)
+[Heading1] List of Figures
+Figure 1.1Project Schedule (Gantt Chart)
+Figure 4.1System Use-Case Diagram
+Figure 4.2Sequence Diagram – AI-Assisted Meal Ingestion
+Figure 5.1High-Level System Architecture
+Figure 5.2Entity-Relationship Diagram (ERD)
+Figure 5.3Splash and User-Type Selection Screen
+Figure 5.4Restaurant Login Interface
+Figure 5.5Charity Login Interface
+Figure 5.6Individual / Donor Login Interface
+[Heading1] List of Tables
+Table 1.1Project Milestones and Deliverables
+Table 2.1Comparative Analysis of Existing Solutions
+Table 4.1Functional Requirements Summary
+Table 4.2Non-Functional Requirements
+Table 4.3Hardware and Software Requirements
+Table 4.4Use-Case Description – Add Surplus Meal (AI Ingestion)
+Table 4.5Use-Case Description – Reserve Meal
+Table 5.1Database Schema Specification
+Table 6.1Sample Test Cases
+[Heading1] Chapter 1  —  Introduction
+[Heading2] 1.1  Background and Motivation
+Food loss and waste represent one of the most pressing global economic, environmental, and humanitarian challenges of our time. Approximately one-third of all food produced for human consumption is lost or wasted each year, a loss that also accounts for a significant share of global greenhouse-gas emissions.
+In the Kingdom of Saudi Arabia the problem is especially acute. A nationwide field study conducted by the Saudi Grains Organization (SAGO) under the National Program to Reduce Food Loss and Waste found that more than 33% of food is wasted — about 4 million tons annually — at an estimated cost of around SR 40 billion (approximately US$ 10.6 billion) per year, with each individual wasting close to 184 kg of food annually. Open buffets, large social gatherings, and the food-service sector are repeatedly cited as major contributors. In response, the General Food Security Authority has set a national target to cut the waste rate to roughly 10% by 2030, in line with Sustainable Development Goal 12.3 and the sustainability ambitions of Saudi Vision 2030.
+At the same time, charitable organizations across the Kingdom continue to rely on slow, manual, and largely uncoordinated workflows to collect and redistribute surplus food. This combination — a very large volume of avoidable waste alongside organizations eager to redistribute it — is precisely the gap that motivates this project. Hifz Al-Na’ma aims to replace outdated, manual coordination with a real-time, secure, cloud-native application that brings all supply-and-demand stakeholders together under a single automated framework.
+[Heading2] 1.2  Problem Definition
+The core problem is the absence of a synchronized digital workflow linking food establishments with localized charitable organizations. Because surplus food has a very short safe-consumption window, even small delays in communication and data entry lead to the avoidable spoilage of edible food. Specifically, the current situation suffers from:
+[ListParagraph] Slow, informal communication (phone calls and messaging) between restaurants and charities, with no shared real-time view of available surplus;
+[ListParagraph] Time-consuming manual recording, categorization, and weighing of food before it can be offered, which discourages busy kitchen staff from donating at all;
+[ListParagraph] No location-aware matching or route optimization, so meals are not reliably directed to the nearest capable organization within the safe time window;
+[ListParagraph] Weak identity verification and access control, raising food-safety, accountability, and privacy concerns; and
+[ListParagraph] A near-total absence of data and analytics, which prevents organizations from measuring or systematically improving their impact.
+To structure the investigation, the project is guided by the following research questions:
+[ListParagraph] How can lightweight computer-vision services reduce user friction and automate food-data collection for food establishments?
+[ListParagraph] Which spatial-database design and routing techniques best optimize meal retrieval within strict food-safety expiration constraints?
+[ListParagraph] How can role-based access control and identity verification guarantee data privacy and cross-organization compliance?
+[Heading2] 1.3  Aim and Objectives
+The aim of this project is to design and prototype an intelligent, cross-platform mobile system that automates and optimizes the redistribution of surplus food among restaurants, charitable organizations, and individuals in Saudi Arabia. To achieve this aim, the project pursues the following objectives:
+[ListParagraph] To analyze the food-surplus redistribution problem and gather the functional and non-functional requirements of the three stakeholder groups.
+[ListParagraph] To design a secure, role-based system architecture supporting restaurants, charitable organizations, and individual donors/beneficiaries.
+[ListParagraph] To integrate a computer-vision service that automatically categorizes food and estimates quantity from a photograph.
+[ListParagraph] To incorporate geospatial matching and route optimization that direct surplus to the nearest capable organization within the safe time window.
+[ListParagraph] To produce a complete software design (architecture, database, and user interfaces) together with a detailed implementation and testing plan for the development phase.
+[Heading2] 1.4  Proposed Solution
+Hifz Al-Na’ma is proposed as a cross-platform mobile application (built with the Flutter framework) backed by a cloud-hosted service layer (built with Python and FastAPI) and a relational database (MySQL). The system offers three decoupled, role-based interfaces:
+[ListParagraph] Food establishments photograph their surplus; a computer-vision service auto-populates the food category and estimated quantity, and the listing is published with an explicit expiry time and GPS location.
+[ListParagraph] Charitable organizations view nearby available meals ranked by distance, reserve them atomically to prevent double-booking, and receive an optimized delivery route for their couriers.
+[ListParagraph] Individuals donate homemade surplus or locate nearby distribution points, signing in quickly via OTP or trusted single-sign-on providers.
+By automating data capture, matching, and routing, the solution converts a slow manual process into a fast, verifiable, data-driven operation.
+[Heading2] 1.5  Scope and Domain
+The project falls within the domains of mobile application development, cloud computing, applied artificial intelligence (computer vision), and geospatial information systems, applied to the social-impact area of food-waste reduction. The scope of the system includes:
+[ListParagraph] Registration and verified onboarding for the three user classes (restaurants via Commercial Register number; charities via official license number; individuals via mobile/OTP or SSO);
+[ListParagraph] AI-assisted creation and lifecycle management of surplus-food listings;
+[ListParagraph] Location-based discovery, atomic reservation, and route-optimized collection of meals; and
+[ListParagraph] Real-time notifications and basic impact analytics.
+The following are explicitly out of scope for this academic phase: in-app payment processing, nationwide rollout beyond targeted urban centers, physical IoT cold-chain sensors, and integration with external government registries beyond manual verification of license numbers.
+[Heading2] 1.6  Limitations
+[ListParagraph] The accuracy of automatic food categorization and quantity estimation depends on third-party computer-vision services and on image quality, lighting, and packaging; results are assistive and remain subject to human confirmation.
+[ListParagraph] The system depends on network connectivity and on the availability of external cloud APIs (vision and maps).
+[ListParagraph] Within the project timeframe, evaluation will be limited to a pilot in selected urban areas rather than a full production deployment.
+[Heading2] 1.7  Project Management Plan
+The project is delivered across two academic semesters. The first semester (CIS Graduation Project I) covers analysis and design; the second semester (CIS Graduation Project II) covers implementation, testing, and deployment. The milestones and deliverables are summarized in Table 1.1 and visualized in the Gantt chart in Figure 1.1.
+<<TABLE>>
+Task and Deliverable | Duration | Status | Semester
+Feasibility study, requirements gathering & SRS documentation | 3 weeks | Completed | Semester 1 (Project I)
+System design modeling, UML construction & database ERD | 2 weeks | Completed | Semester 1 (Project I)
+Database provisioning & migration (cloud MySQL setup) | 3 weeks | Scheduled | Semester 2 (Project II)
+Backend web services & endpoint buildout (Python/FastAPI) | 4 weeks | Scheduled | Semester 2 (Project II)
+Cross-platform interface development (Flutter) | 5 weeks | Scheduled | Semester 2 (Project II)
+Computer-vision API integration & camera-binding validation | 2 weeks | Scheduled | Semester 2 (Project II)
+QA testing (unit, integration, security & stress) | 2 weeks | Scheduled | Semester 2 (Project II)
+Staging deployment, pilot release & final defense | 1 week | Scheduled | Semester 2 (Project II)
+<<END>>
+Table 1.1: Project Milestones and Deliverables
+Figure 1.1: Project Schedule (Gantt Chart)
+[Heading2] 1.8  Report Outline
+The remainder of this report is organized as follows. Chapter 2 reviews the global and local food-waste problem and analyzes existing similar systems. Chapter 3 presents the feasibility study (operational, technical, economic, and schedule). Chapter 4 covers the system analysis, including the development methodology, stakeholders, requirements, and behavioral models. Chapter 5 presents the detailed system design, database design, and user-interface design. Chapter 6 sets out the implementation and testing plan for the next phase. Chapter 7 concludes the report and outlines future work. The report ends with the list of references and an appendix of supporting material.
+[Heading1] Chapter 2  —  Literature Review
+[Heading2] 2.1  Introduction
+This chapter situates Hifz Al-Na’ma within the broader context of food-waste reduction. It first reviews the scale and causes of food waste globally and within Saudi Arabia, then analyzes existing digital platforms that tackle the problem, and finally identifies the specific gaps that this project is designed to address.
+[Heading2] 2.2  The Food-Waste Problem
+[Heading3] 2.2.1  Global Context
+Roughly one-third of the food produced worldwide — on the order of 1.3 billion tons each year — is lost or wasted, and the resulting decomposition contributes a substantial share of global greenhouse-gas emissions. Food waste therefore sits at the intersection of food security, economic efficiency, and climate change, which is why it is targeted explicitly by Sustainable Development Goal 12.3.
+[Heading3] 2.2.2  Causes in Food-Service Systems
+Within the food-service sector, waste is driven mainly by over-production, difficulty in predicting demand, short safe-consumption windows, and the practical burden of redistributing surplus. Open buffets and large catered events are particularly significant contributors. Crucially, much of this surplus is still perfectly edible at the moment it is discarded; the binding constraint is not edibility but the speed and reliability of redistribution.
+[Heading3] 2.2.3  The Role of Digital Solutions
+Digital platforms have proven effective at narrowing the gap between surplus and need by providing a shared, real-time marketplace, location-aware discovery, and lightweight logistics coordination. Increasingly, these platforms also incorporate artificial intelligence — for example, demand forecasting and image-based recognition — to reduce manual effort and prevent surplus at the source. This evidence directly supports the technological approach adopted by Hifz Al-Na’ma.
+[Heading2] 2.3  Similar Studies and Existing Systems
+Several platforms address food surplus, each with a distinct model. The most relevant are reviewed below and compared in Table 2.1.
+[ListParagraph] Too Good To Go (founded 2015, Copenhagen) is the world’s largest surplus-food marketplace, operating across roughly 20 countries with well over 100 million registered users and around 180,000 partner businesses. Restaurants and shops sell unsold food as discounted “Surprise Bags” that consumers reserve and collect in-store. Its model is commercial (discounted sale) rather than charitable, and it has begun piloting AI-based forecasting to reduce overproduction.
+[ListParagraph] OLIO (launched 2015, London) is a neighbour-to-neighbour sharing app operating in many countries, where individuals and “Food Waste Heroes” volunteers photograph surplus and offer it for free to nearby members. It excels at community-level, peer-to-peer sharing but is not built around verified institutional donors or optimized courier logistics.
+[ListParagraph] Food Rescue US is a United States non-profit that connects food donors (restaurants, caterers, grocers) with social-service agencies through an app that dispatches volunteer drivers to transport surplus directly to those in need. It demonstrates the value of volunteer-driven logistics but is geographically specific and not AI-assisted.
+[ListParagraph] Baraka (بركة) and similar regional/Saudi initiatives focus on collecting surplus from events and establishments and redistributing it to beneficiaries through charitable organizations. These initiatives are well aligned with local culture and values but typically rely on manual coordination and lack AI-assisted data capture and geospatial route optimization.
+<<TABLE>>
+System | Model | Primary Users | AI / Vision | Route Optimization | Charity-Focused
+Too Good To Go | Discounted sale | Businesses & consumers | Partial (forecasting) | No | No
+OLIO | Free P2P sharing | Individuals & volunteers | No | No | Partial
+Food Rescue US | Volunteer logistics | Donors & agencies | No | Partial | Yes
+Baraka / regional | Manual charity | Establishments & charities | No | No | Yes
+Hifz Al-Na’ma (proposed) | Charitable + donation | Restaurants, charities & individuals | Yes (image categorization & weight) | Yes | Yes
+<<END>>
+Table 2.1: Comparative Analysis of Existing Solutions
+[Heading2] 2.4  Identified Gaps and Contribution
+The review reveals a clear gap. Commercial marketplaces such as Too Good To Go optimize for paid resale rather than charitable redistribution; community apps such as OLIO are strong on peer sharing but weak on verified institutions and logistics; and local charitable initiatives are culturally well-fitted but operationally manual. None of the reviewed systems combines, in a single platform tailored to the Saudi context: (i) AI-assisted food categorization and quantity estimation at the point of listing, (ii) verified, role-based participation for restaurants and licensed charities, and (iii) geospatial matching with courier route optimization under explicit food-safety time constraints. Hifz Al-Na’ma is positioned precisely to fill this gap.
+[Heading2] 2.5  Summary
+Food waste is a major global and national problem, and digital — increasingly AI-enabled — platforms are an effective response. Existing systems each address part of the problem, but none integrates AI-assisted data capture, verified institutional participation, and optimized charitable logistics within the Saudi context. This integrated, locally tailored approach is the contribution of the proposed system.
+[Heading1] Chapter 3  —  Feasibility Study
+[Heading2] 3.1  Introduction
+This chapter evaluates the feasibility of the proposed system from four perspectives — operational, technical, economic, and schedule — to confirm that the project is worth pursuing and can realistically be delivered within the available constraints.
+[Heading2] 3.2  Operational Feasibility
+Operational feasibility examines how well the proposed system solves the identified problem and satisfies its requirements. The system directly addresses the slow, manual coordination of surplus food by giving each stakeholder a purpose-built interface and by automating the most burdensome steps (data capture, matching, and routing).
+[ListParagraph] It is well aligned with strong cultural and religious motivations in Saudi Arabia to preserve blessings and feed those in need, and with national Vision 2030 sustainability goals, which supports adoption.
+[ListParagraph] Each interface is deliberately simple, minimizing training needs for busy kitchen staff and charity volunteers.
+[ListParagraph] Because the system reduces effort rather than adding to it, the operational benefit clearly outweighs the change-management cost, making the system operationally feasible.
+[Heading2] 3.3  Technical Feasibility
+Technical feasibility assesses whether the proposed technology is practical and whether the required expertise is available. The system is built entirely from mature, widely supported technologies:
+[ListParagraph] Flutter enables a single codebase to target both Android and iOS, reducing development effort;
+[ListParagraph] Python with FastAPI provides a high-performance, well-documented backend framework;
+[ListParagraph] MySQL is a proven relational database capable of the required spatial and transactional operations;
+[ListParagraph] Computer-vision and mapping capabilities are available as reliable third-party cloud APIs (e.g., Google Vertex AI / Vision and Google Maps), removing the need to train models from scratch.
+All of these are accessible to the team using free or low-cost academic and developer tiers, and the team possesses or can readily acquire the necessary skills. The project is therefore technically feasible.
+[Heading2] 3.4  Economic Feasibility
+Economic feasibility weighs the costs of building and running the system against its benefits. Development costs are minimized because the team uses open-source frameworks, free developer tooling, and the free or academic tiers of cloud services during the project. The only notable recurring costs in production would be cloud hosting and per-call charges for the vision and mapping APIs, both of which scale with usage and can be controlled through caching and request batching.
+Against these modest costs, the potential benefit is large: even a small percentage reduction in the roughly SR 40 billion of food wasted annually in the Kingdom represents significant economic, social, and environmental value. As a social-impact project the primary return is societal rather than commercial, and the favorable cost-to-benefit ratio makes the project economically feasible.
+[Heading2] 3.5  Schedule Feasibility
+Schedule feasibility considers whether the project deadlines are realistic. The work is divided across two academic semesters with clearly bounded deliverables (Table 1.1 and Figure 1.1). The analysis and design deliverables for the current semester have been completed on schedule, which provides strong evidence that the remaining implementation and testing tasks — each scoped to a small number of weeks — can be completed within the next semester. The schedule is therefore feasible.
+[Heading1] Chapter 4  —  System Analysis
+[Heading2] 4.1  Software Development Methodology
+The project follows an iterative, incremental methodology in the spirit of Agile development. The analysis and design activities were front-loaded into the first semester (resembling a planning-heavy phase), while implementation will proceed in short, testable increments during the second semester — building authentication first, then listing and discovery, then the AI and routing services. This approach suits an academic project with evolving requirements and a fixed deadline, because it delivers working functionality early and allows feedback to refine later increments.
+[Heading2] 4.2  Stakeholder Identification
+Three primary stakeholder classes interact directly with the system, each with a distinct role:
+[ListParagraph] Food Establishments (restaurants, hotels, caterers): supply nodes that list clean, safe surplus inventory.
+[ListParagraph] Charitable Organizations (administrators and drivers): logistics nodes that filter, reserve, audit, and deliver listed meals to beneficiaries.
+[ListParagraph] Individual Donors / Beneficiaries: residential users who donate homemade surplus or locate nearby distributions.
+Secondary stakeholders include the system administrators who maintain the platform, and regulatory/charitable authorities whose license and registration data underpin verification.
+[Heading2] 4.3  Requirements Gathering and Analysis
+Requirements were elicited by studying the existing manual redistribution process, analyzing comparable platforms (Chapter 2), and reasoning about the distinct needs of each stakeholder class. The resulting requirements are classified below into functional, non-functional, and hardware/software requirements.
+[Heading3] 4.3.1  Functional Requirements
+The principal functional requirements, grouped by stakeholder, are summarized in Table 4.1.
+<<TABLE>>
+ID | Stakeholder | Functional Requirement
+FR-1 | Restaurant | Register and verify an account using a Commercial Register (CR) number and a verified corporate email.
+FR-2 | Restaurant | Capture a photo of surplus food and receive an auto-populated food category and estimated quantity from the AI service.
+FR-3 | Restaurant | Publish a listing with an explicit expiry time and precise GPS location.
+FR-4 | Restaurant | Receive a real-time notification the moment a charity reserves a listing.
+FR-5 | Charity | Sign in securely using an official NGO license number verified against registry data.
+FR-6 | Charity | View available meals on a map, ranked by distance, and filter by category or quantity.
+FR-7 | Charity | Reserve a meal atomically so that no two organizations can claim the same listing.
+FR-8 | Charity | Obtain an optimized delivery route for the assigned courier.
+FR-9 | Individual | Sign in via mobile number with OTP, or through Google / Apple single sign-on (OAuth 2.0).
+FR-10 | Individual | Donate homemade surplus, or discover and request nearby distributions.
+FR-11 | All | Receive real-time status notifications relevant to their role.
+FR-12 | Admin | Manage users, verify institutions, and view basic impact analytics.
+<<END>>
+Table 4.1: Functional Requirements Summary
+[Heading3] 4.3.2  Non-Functional Requirements
+<<TABLE>>
+Category | Requirement
+Security & Privacy | Passwords stored using a strong one-way hashing algorithm (e.g., bcrypt); all traffic encrypted over HTTPS/TLS; access controlled by role-based tokens (JWT) to protect personal data.
+Reliability & Availability | Target availability of 99.9%, with cloud auto-scaling so that listings are not lost to server outages during the critical safe-consumption window.
+Performance | Core database operations should complete within about 2 seconds under concurrent load, maintaining a consistent state across all clients.
+Usability | Clean, accessible, and consistent interfaces with minimal data entry, suitable for busy kitchen staff and volunteers.
+Scalability | A microservice-oriented backend that can scale individual services (e.g., AI ingestion) independently as load grows.
+Maintainability | Modular, well-documented code with clear separation between presentation, application, and data tiers.
+<<END>>
+Table 4.2: Non-Functional Requirements
+[Heading3] 4.3.3  Hardware and Software Requirements
+<<TABLE>>
+Type | Requirement
+Client hardware | A smartphone (Android or iOS) with a camera, GPS, and an internet connection.
+Server hardware | A cloud virtual machine / container host with sufficient CPU, memory, and storage for the backend and database.
+Development software | Visual Studio Code, Flutter SDK, Python toolchain, MySQL, Git, and AI coding assistants (GitHub Copilot, Cursor AI).
+External services | Google Vertex AI / Vision API (food recognition) and Google Maps & Route Optimization API.
+Operating systems | Android and iOS for clients; Linux for the cloud server.
+<<END>>
+Table 4.3: Hardware and Software Requirements
+[Heading2] 4.4  System Analysis (Behavioral Models)
+[Heading3] 4.4.1  Use-Case Diagram
+The use-case diagram in Figure 4.1 captures the main interactions between the three actors and the system, including account management, AI-assisted listing creation, meal reservation, and route optimization.
+Figure 4.1: System Use-Case Diagram
+To clarify the two most important interactions, detailed use-case descriptions are provided in Table 4.4 and Table 4.5.
+[Heading3] 4.4.2  Use-Case Descriptions
+<<TABLE>>
+Field | Description
+Use-Case Name | Add Surplus Meal (AI Ingestion)
+Actor | Food Establishment (Restaurant)
+Precondition | The restaurant is registered, verified, and signed in.
+Main Flow | 1) The user selects “Add Listing” and captures a photo of the surplus food. 2) The system sends the image to the computer-vision service. 3) The service returns a food category and estimated quantity, which auto-populate the form. 4) The user confirms or adjusts the details and sets an expiry time. 5) The system records the GPS location and publishes the listing.
+Alternative Flow | If the AI confidence is low, the user is prompted to enter the category and quantity manually.
+Postcondition | A new meal listing is visible to nearby charities, and its status is set to “Available”.
+<<END>>
+Table 4.4: Use-Case Description – Add Surplus Meal (AI Ingestion)
+<<TABLE>>
+Field | Description
+Use-Case Name | Reserve Meal
+Actor | Charitable Organization
+Precondition | The charity is verified and signed in, and at least one meal is available nearby.
+Main Flow | 1) The charity browses available meals on the map, ranked by distance. 2) The charity selects a meal and confirms reservation. 3) The system performs an atomic database update to lock the listing. 4) The system notifies the restaurant and generates an optimized delivery route.
+Alternative Flow | If another charity reserves the meal first, the system informs the user that the meal is no longer available.
+Postcondition | The meal status changes to “Reserved”, the restaurant is notified, and a route is issued to the courier.
+<<END>>
+Table 4.5: Use-Case Description – Reserve Meal
+[Heading3] 4.4.3  Sequence Diagram
+Figure 4.2 illustrates the dynamic interaction for the AI-assisted ingestion scenario, showing the message flow between the restaurant client, the backend services, the computer-vision API, and the database.
+Figure 4.2: Sequence Diagram – AI-Assisted Meal Ingestion
+[Heading2] 4.5  Summary
+This chapter established the development methodology, identified the stakeholders, and documented and classified the system requirements. Behavioral models — a use-case diagram with detailed descriptions and a sequence diagram — captured the principal interactions. These analysis artifacts form the basis for the detailed design presented in Chapter 5.
+[Heading1] Chapter 5  —  System Design
+[Heading2] 5.1  Detailed System Design and Components
+The system adopts a layered, microservice-oriented architecture comprising three tiers — presentation, application, and data — together with external cloud services, as shown in Figure 5.1. This separation improves scalability, maintainability, and security by isolating concerns and allowing individual services to scale independently.
+Figure 5.1: High-Level System Architecture
+The main components are:
+[ListParagraph] Presentation tier: three Flutter clients (restaurant, charity, individual) that communicate with the backend over secure HTTPS REST calls.
+[ListParagraph] API gateway: a single secured entry point that authenticates requests (JWT) and routes them to the appropriate service.
+[ListParagraph] Authentication & authorization service: handles registration, verification, OTP, OAuth 2.0 sign-on, and role-based access control.
+[ListParagraph] Meal listing & lifecycle service: creates and manages listings and their status transitions (Available → Reserved → Delivered).
+[ListParagraph] Smart matching & geo-routing service: ranks meals by distance and computes optimized courier routes via the maps API.
+[ListParagraph] AI ingestion service: forwards food images to the vision API and returns category and quantity estimates.
+[ListParagraph] Notification service: delivers real-time updates to the relevant clients.
+[ListParagraph] Data tier: a normalized MySQL database that persists all entities and transactions.
+[Heading2] 5.2  Database Design
+The data layer uses a relational schema normalized to Third Normal Form (3NF) to eliminate redundancy and ensure consistent, efficient queries. The entity-relationship diagram in Figure 5.2 shows the five core entities and their relationships, and Table 5.1 specifies each entity in detail.
+Figure 5.2: Entity-Relationship Diagram (ERD)
+<<TABLE>>
+Table | Primary Key | Foreign Keys | Core Attributes & Types
+Users | User_ID (INT) | — | Name (VARCHAR), Email (VARCHAR), Phone (VARCHAR), Password_Hash (VARCHAR), User_Type (ENUM)
+Restaurants | Rest_ID (INT) | User_ID (INT) | Commercial_Register (VARCHAR), Location_Lat (DOUBLE), Location_Lng (DOUBLE), Rating (FLOAT)
+Charities | Charity_ID (INT) | User_ID (INT) | License_Number (VARCHAR), Authorized_Person (VARCHAR), Coverage_Area (GEOMETRY)
+Meals | Meal_ID (INT) | Rest_ID (INT) | Title (VARCHAR), AI_Category (VARCHAR), Quantity_KG (FLOAT), Expiry_Time (TIMESTAMP), Status (ENUM)
+Orders | Order_ID (INT) | Meal_ID (INT), Charity_ID (INT) | Order_Date (TIMESTAMP), Assigned_Driver (VARCHAR), Delivery_Route_Data (JSON), Logistics_Status (ENUM)
+<<END>>
+Table 5.1: Database Schema Specification
+[Heading3] 5.2.1  Sample SQL Schema Definition
+The schema can be created in MySQL using the following Data-Definition-Language (DDL) statements:
+CREATE TABLE Users (
+User_ID        INT AUTO_INCREMENT PRIMARY KEY,
+Name           VARCHAR(120) NOT NULL,
+Email          VARCHAR(150) UNIQUE,
+Phone          VARCHAR(20)  UNIQUE,
+Password_Hash  VARCHAR(255) NOT NULL,
+User_Type      ENUM('RESTAURANT','CHARITY','INDIVIDUAL') NOT NULL
+);
+CREATE TABLE Restaurants (
+Rest_ID             INT AUTO_INCREMENT PRIMARY KEY,
+User_ID             INT NOT NULL,
+Commercial_Register VARCHAR(30) UNIQUE NOT NULL,
+Location_Lat        DOUBLE,
+Location_Lng        DOUBLE,
+Rating              FLOAT DEFAULT 0,
+FOREIGN KEY (User_ID) REFERENCES Users(User_ID)
+);
+CREATE TABLE Charities (
+Charity_ID       INT AUTO_INCREMENT PRIMARY KEY,
+User_ID          INT NOT NULL,
+License_Number   VARCHAR(30) UNIQUE NOT NULL,
+Authorized_Person VARCHAR(120),
+Coverage_Area    GEOMETRY,
+FOREIGN KEY (User_ID) REFERENCES Users(User_ID)
+);
+CREATE TABLE Meals (
+Meal_ID      INT AUTO_INCREMENT PRIMARY KEY,
+Rest_ID      INT NOT NULL,
+Title        VARCHAR(150),
+AI_Category  VARCHAR(80),
+Quantity_KG  FLOAT,
+Expiry_Time  TIMESTAMP,
+Status       ENUM('AVAILABLE','RESERVED','DELIVERED','EXPIRED') DEFAULT 'AVAILABLE',
+FOREIGN KEY (Rest_ID) REFERENCES Restaurants(Rest_ID)
+);
+CREATE TABLE Orders (
+Order_ID            INT AUTO_INCREMENT PRIMARY KEY,
+Meal_ID             INT NOT NULL,
+Charity_ID          INT NOT NULL,
+Order_Date          TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+Assigned_Driver     VARCHAR(120),
+Delivery_Route_Data JSON,
+Logistics_Status    ENUM('PENDING','EN_ROUTE','DELIVERED') DEFAULT 'PENDING',
+FOREIGN KEY (Meal_ID)   REFERENCES Meals(Meal_ID),
+FOREIGN KEY (Charity_ID) REFERENCES Charities(Charity_ID)
+);
+[Heading2] 5.3  User-Interface Design
+The interface design prioritizes clarity, accessibility, and speed of data entry. It uses a clean colour system of deep mint green with soft off-white accents, a consistent bottom-navigation pattern for fast context switching, and constrained input controls (drop-downs and date/time pickers) to minimize entry errors. Figures 5.3 to 5.6 present the preliminary designs for the entry screens.
+Figure 5.3: Splash and User-Type Selection Screen
+The splash screen reflects the application’s “preserving blessings” identity and lets the user choose their account type, routing them to the appropriate interface.
+<<TABLE>>
+ |  | 
+<<END>>
+Figures 5.4 – 5.6: Restaurant, Charity, and Individual / Donor Login Interfaces
+The restaurant login (Figure 5.4) uses the establishment’s name/email and password; the charity login (Figure 5.5) requires the official charity license number to reinforce verification; and the individual login (Figure 5.6) offers a quick mobile-number or single-sign-on experience via Google and Apple.
+[Heading2] 5.4  Summary
+This chapter translated the analysis into a concrete design: a three-tier, microservice-oriented architecture; a normalized relational database with its ERD and SQL schema; and a clean, role-based user-interface design. Together these artifacts provide a complete blueprint for the implementation phase described in Chapter 6.
+[Heading1] Chapter 6  —  Implementation and Testing Plan
+[Heading2] 6.1  Introduction
+This chapter sets out how the design in Chapter 5 will be transformed into a working system during the next semester, and how that system will be verified. It covers the implementation plan (tools, languages, and approach) and the testing plan (strategy, levels, and sample test cases).
+[Heading2] 6.2  Implementation Plan
+Implementation will proceed in incremental layers, following the architecture defined in Chapter 5:
+[ListParagraph] Provision the cloud database (MySQL) and create the schema using the DDL defined in Section 5.2.
+[ListParagraph] Build the backend services in Python/FastAPI, starting with authentication and authorization, then the listing, matching, AI-ingestion, and notification services, each exposed through the API gateway.
+[ListParagraph] Integrate the external APIs — Google Vertex AI / Vision for food recognition and Google Maps for routing — behind the relevant services.
+[ListParagraph] Develop the three Flutter clients, reusing a shared component library and connecting them to the backend over secure REST calls.
+[ListParagraph] Wire real-time notifications and the basic analytics dashboard.
+Development will use Visual Studio Code with the Flutter SDK and Python toolchain, Git/GitHub for version control, and AI coding assistants (GitHub Copilot and Cursor AI) to accelerate routine coding. The chosen technology stack is Dart/Flutter (clients), Python/FastAPI (services), and MySQL (data), with Google Cloud APIs for vision and maps.
+[Heading2] 6.3  Testing Plan
+Testing will follow a structured, multi-level strategy to ensure correctness, security, and performance:
+[ListParagraph] Unit testing: individual functions and service methods (e.g., reservation locking, hashing) tested in isolation.
+[ListParagraph] Integration testing: interactions between services and external APIs (vision, maps, database) verified end-to-end.
+[ListParagraph] System testing: complete user scenarios validated against the functional requirements of Chapter 4.
+[ListParagraph] Security testing: verification of password hashing, token handling, role-based access, and transport encryption.
+[ListParagraph] Performance / stress testing: confirmation that core operations meet the ≤2-second target under concurrent load.
+Representative test cases are listed in Table 6.1.
+<<TABLE>>
+ID | Test Case | Expected Result
+TC-1 | Register a restaurant with a valid CR number and email | Account is created and marked pending verification.
+TC-2 | Submit a clear food photo to the AI service | A plausible category and quantity are returned and pre-filled.
+TC-3 | Two charities reserve the same meal simultaneously | Exactly one reservation succeeds; the other receives an “unavailable” message.
+TC-4 | Request the delivery route for a reserved meal | An optimized route is returned to the assigned courier.
+TC-5 | Attempt access with an invalid or expired token | Access is denied with an authorization error.
+TC-6 | Perform a core operation under concurrent load | The operation completes within the ≤2-second target.
+<<END>>
+Table 6.1: Sample Test Cases
+[Heading2] 6.4  Summary
+This chapter presented a clear, incremental plan to implement the designed system and a structured, multi-level testing strategy with representative test cases. Together they provide a concrete roadmap for delivering and validating Hifz Al-Na’ma in the next development phase.
+[Heading1] Chapter 7  —  Conclusion
+[Heading2] 7.1  Conclusion
+This project set out to tackle the significant and costly problem of surplus-food waste in Saudi Arabia by replacing slow, manual redistribution with an intelligent, automated platform. In this first phase, we studied the scale and causes of food waste, analyzed existing solutions and identified their gaps, and established the feasibility of our approach. We then engineered the requirements, modeled the system’s behavior, and produced a complete software design — a layered microservice architecture, a normalized relational database with its ERD and SQL schema, and a clean, role-based user interface — followed by a detailed implementation and testing plan.
+The principal outcome of this phase is a coherent, well-documented blueprint for Hifz Al-Na’ma: a system that combines AI-assisted food categorization, verified institutional participation, and geospatial route optimization in a single platform tailored to the Saudi context — a combination not offered by any existing solution we reviewed. Beyond the technical artifacts, the team strengthened its skills in requirements engineering, system modeling, software architecture, and database design, and gained a deeper appreciation of how computing can serve social and humanitarian goals aligned with Saudi Vision 2030.
+The main limitation of the current phase is that the system has been designed and specified but not yet implemented; the accuracy of the AI components and the system’s real-world performance will only be confirmed during the implementation and pilot in the next phase.
+[Heading2] 7.2  Future Work
+[ListParagraph] Complete the implementation, integration, and pilot deployment of all services and clients as planned in Chapter 6.
+[ListParagraph] Train or fine-tune a dedicated food-recognition model on local cuisine to improve categorization and quantity-estimation accuracy.
+[ListParagraph] Add a richer analytics dashboard with impact reporting (meals rescued, weight diverted, CO₂ avoided) to support decision-making and motivate participation.
+[ListParagraph] Integrate directly with official government and charity registries to automate institutional verification.
+[ListParagraph] Explore IoT cold-chain monitoring and in-app logistics tracking to further safeguard food safety.
+[ListParagraph] Extend coverage beyond initial urban centers toward a nationwide rollout.
+[Heading1] List of References
+References are formatted in APA style.
+Arab News. (2020, April 6). Saudis waste 33% of food each year; KSA loses SR40 billion annually from waste. Arab News. https://www.arabnews.com/node/1654461
+Baig, M. B., Gorski, I., & Neff, R. A. (2019). Understanding and addressing waste of food in the Kingdom of Saudi Arabia. Saudi Journal of Biological Sciences, 26(7), 1633–1648.
+General Food Security Authority (GFSA). (2023). National Program to Reduce Food Loss and Waste – awareness campaign and findings. Riyadh, Saudi Arabia.
+Ministry of Environment, Water and Agriculture. (2020). Food waste costs Saudi Arabia SR40 billion annually. https://www.mewa.gov.sa
+OLIO. (n.d.). How OLIO works. OLIO. Retrieved 2026, from https://olioapp.com/en/getting-started-on-olio/how-olio-works/
+Saudi Grains Organization (SAGO). (2019). National field study on food loss and waste in the Kingdom of Saudi Arabia. Riyadh, Saudi Arabia.
+Too Good To Go. (n.d.). Sell your surplus food today: Too Good To Go marketplace. Retrieved 2026, from https://www.toogoodtogo.com
+United Nations. (2015). Transforming our world: The 2030 Agenda for Sustainable Development (Sustainable Development Goal 12.3). United Nations.
+[Heading1] Appendix A  —  Supporting Material
+This appendix collects supplementary material referenced throughout the report.
+[Heading2] A.1  Additional User-Interface Mock-ups
+Higher-resolution versions of the user-interface designs and any additional screens produced during the design phase are maintained in the project repository. The entry-screen designs are presented in Figures 5.3–5.6 in Chapter 5.
+[Heading2] A.2  Project Repository and Artifacts
+The full set of design artifacts — UML source files, database scripts, and interface prototypes — will be maintained in the team’s version-controlled repository (GitHub) and made available to the supervising committee on request.

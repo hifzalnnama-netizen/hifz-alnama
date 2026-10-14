@@ -1,0 +1,41 @@
+"""All settings come from environment variables (see .env.example)."""
+import os
+
+
+def env_bool(name, default):
+    return os.getenv(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
+
+
+DB_HOST = os.getenv("DB_HOST", "localhost")
+DB_PORT = int(os.getenv("DB_PORT", "3306"))
+DB_USER = os.getenv("DB_USER", "hifz")
+DB_PASSWORD = os.getenv("DB_PASSWORD", "hifz_pass")
+DB_NAME = os.getenv("DB_NAME", "hifz")
+
+JWT_SECRET = os.getenv("JWT_SECRET", "change-this-secret-before-deploying")
+JWT_EXPIRE_MINUTES = int(os.getenv("JWT_EXPIRE_MINUTES", "1440"))
+
+# In dev mode OTP and reset codes are returned in the API response,
+# because no SMS or email provider is connected yet.
+DEV_MODE = env_bool("DEV_MODE", True)
+
+ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "admin@hifz.sa")
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "Admin@12345")
+SEED_DEMO = env_bool("SEED_DEMO", True)
+
+# mock = no Google account needed, vertex = Vertex AI, gemini = Gemini API key
+AI_MODE = os.getenv("AI_MODE", "mock")
+GOOGLE_CLOUD_PROJECT = os.getenv("GOOGLE_CLOUD_PROJECT", "")
+GOOGLE_CLOUD_LOCATION = os.getenv("GOOGLE_CLOUD_LOCATION", "us-central1")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+AI_LOW_CONFIDENCE = float(os.getenv("AI_LOW_CONFIDENCE", "0.6"))
+
+# Empty key = routes are calculated locally (straight lines, nearest stop first).
+GOOGLE_MAPS_API_KEY = os.getenv("GOOGLE_MAPS_API_KEY", "")
+
+# Comma separated OAuth client IDs, used to check Google / Apple sign-in tokens.
+GOOGLE_CLIENT_IDS = [c.strip() for c in os.getenv("GOOGLE_CLIENT_IDS", "").split(",") if c.strip()]
+APPLE_CLIENT_IDS = [c.strip() for c in os.getenv("APPLE_CLIENT_IDS", "").split(",") if c.strip()]
+
+UPLOAD_DIR = os.getenv("UPLOAD_DIR", os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads"))

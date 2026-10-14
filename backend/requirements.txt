@@ -1,0 +1,11 @@
+# exact versions, so every computer installs the same thing
+fastapi==0.143.0
+uvicorn[standard]==0.54.0
+PyMySQL==1.2.3
+cryptography==50.0.2
+bcrypt==5.0.0
+PyJWT[crypto]==2.15.1
+httpx==0.28.1
+email-validator==2.3.0
+google-genai==2.30.1
+pytest==9.1.1

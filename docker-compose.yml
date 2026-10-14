@@ -1,0 +1,57 @@
+# Starts MySQL + the API with one command:  docker compose up --build
+# Settings can be changed in a .env file next to this one (copy .env.example).
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_pass}
+      MYSQL_DATABASE: hifz
+      MYSQL_USER: hifz   # backend/db/test_db.sql grants test access to this user
+      MYSQL_PASSWORD: ${DB_PASSWORD:-hifz_pass}
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./backend/db/test_db.sql:/docker-entrypoint-initdb.d/01-test-db.sql:ro
+    ports:
+      - "3307:3306"   # 3307 so it does not clash with a MySQL already installed on the PC
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root_pass}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USER: hifz
+      DB_PASSWORD: ${DB_PASSWORD:-hifz_pass}
+      DB_NAME: hifz
+      JWT_SECRET: ${JWT_SECRET:-change-this-secret-before-deploying}
+      DEV_MODE: ${DEV_MODE:-true}
+      SEED_DEMO: ${SEED_DEMO:-true}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@hifz.sa}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@12345}
+      AI_MODE: ${AI_MODE:-mock}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-}
+      GOOGLE_CLOUD_LOCATION: ${GOOGLE_CLOUD_LOCATION:-us-central1}
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+      GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:-}
+      APPLE_CLIENT_IDS: ${APPLE_CLIENT_IDS:-}
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - uploads:/app/uploads
+    ports:
+      - "8000:8000"
+
+volumes:
+  db_data:
+  uploads:

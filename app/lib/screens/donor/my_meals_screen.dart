@@ -1,0 +1,120 @@
+import 'package:flutter/material.dart';
+
+import '../../api.dart';
+import '../../constants.dart';
+import '../../theme.dart';
+import '../../widgets.dart';
+import 'add_meal_screen.dart';
+
+/// Restaurant home and the individual's "my donations" tab.
+class MyMealsScreen extends StatefulWidget {
+  const MyMealsScreen({super.key});
+
+  @override
+  State<MyMealsScreen> createState() => _MyMealsScreenState();
+}
+
+class _MyMealsScreenState extends State<MyMealsScreen> {
+  List meals = [];
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final res = await Api.instance.get('/meals/mine');
+      if (mounted) setState(() => meals = res);
+    } catch (e) {
+      if (mounted) showMessage(context, e, error: true);
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> addMeal() async {
+    final added = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const AddMealScreen()));
+    if (added == true) load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: addMeal,
+        backgroundColor: AppColors.olive,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.document_scanner_outlined),
+        label: const Text('إضافة تبرع جديد'),
+      ),
+      body: loading
+          ? const Center(child: CircularProgressIndicator.adaptive())
+          : RefreshIndicator(
+              onRefresh: load,
+              child: meals.isEmpty
+                  ? const EmptyState(icon: Icons.no_food_outlined, text: 'لم تضف أي تبرع بعد.\nاضغط على "إضافة تبرع جديد" للبدء.')
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(14, 14, 14, 90),
+                      itemCount: meals.length,
+                      itemBuilder: (_, i) => _MealCard(meal: meals[i]),
+                    ),
+            ),
+    );
+  }
+}
+
+class _MealCard extends StatelessWidget {
+  final Map meal;
+  const _MealCard({required this.meal});
+
+  @override
+  Widget build(BuildContext context) {
+    final status = meal['Status'] as String;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            MealImage(path: meal['Image_URL'], size: 72),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: Text(meal['Title'], style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
+                      StatusChip(text: mealStatusNames[status] ?? status, status: status),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text('الكمية: ${meal['Quantity_KG']} كجم'),
+                  Text('الصنف: ${categoryName(meal['AI_Category'])}'),
+                  Text('الانتهاء: ${formatTime(meal['Expiry_Time'])}'),
+                  if (status == 'AVAILABLE')
+                    Text(timeLeft(meal['Expiry_Time']), style: const TextStyle(color: AppColors.olive, fontSize: 12)),
+                  if ((meal['Description'] ?? '').toString().isNotEmpty)
+                    Text(meal['Description'], style: const TextStyle(color: Colors.black54, fontSize: 13)),
+                  if (meal['Requester_Name'] != null) ...[
+                    const Divider(),
+                    Text('المستلم: ${meal['Requester_Name']}  ${meal['Requester_Phone'] ?? ''}'),
+                    Text(
+                      'حالة التوصيل: ${orderStatusNames[meal['Logistics_Status']] ?? ''}'
+                      '${meal['Assigned_Driver'] != null ? ' • المندوب: ${meal['Assigned_Driver']}' : ''}',
+                      style: const TextStyle(color: AppColors.darkGreen, fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

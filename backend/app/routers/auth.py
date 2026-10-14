@@ -1,0 +1,367 @@
+"""Auth & authorization service: registration, login, OTP, Google/Apple, password reset."""
+import hashlib
+import logging
+import secrets
+from datetime import timedelta
+from typing import Literal, Optional
+
+import httpx
+import jwt
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, EmailStr, Field
+
+from app import config
+from app.db import get_cursor, out, utc_now
+from app.security import check_password, create_token, current_user, hash_password
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+log = logging.getLogger("auth")
+
+# FR-1 asks for a corporate email, so personal mail providers are refused
+FREE_EMAIL_DOMAINS = {"gmail.com", "hotmail.com", "outlook.com", "yahoo.com", "icloud.com", "live.com"}
+
+PHONE_PATTERN = r"^\+?[0-9]{9,15}$"
+
+
+class RestaurantSignup(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=64)
+    commercial_register: str = Field(pattern=r"^[0-9]{10}$")
+    phone: Optional[str] = Field(default=None, pattern=PHONE_PATTERN)
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+
+
+class CharitySignup(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    license_number: str = Field(min_length=3, max_length=30)
+    authorized_person: str = Field(min_length=2, max_length=120)
+    phone: str = Field(pattern=PHONE_PATTERN)
+    email: Optional[EmailStr] = None
+    password: str = Field(min_length=8, max_length=64)
+    lat: float
+    lng: float
+    coverage_radius_km: float = Field(default=25, gt=0, le=200)
+
+
+class IndividualSignup(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    phone: str = Field(pattern=PHONE_PATTERN)
+    email: Optional[EmailStr] = None
+    password: Optional[str] = Field(default=None, min_length=8, max_length=64)
+
+
+class Login(BaseModel):
+    user_type: Literal["RESTAURANT", "CHARITY", "INDIVIDUAL", "ADMIN"]
+    identifier: str  # email, license number or phone, depending on user_type
+    password: str
+
+
+class OtpRequest(BaseModel):
+    phone: str
+
+
+class OtpVerify(BaseModel):
+    phone: str
+    code: str
+
+
+class OAuthToken(BaseModel):
+    id_token: str
+    name: Optional[str] = None  # Apple only sends the name on the very first sign-in
+
+
+class ForgotPassword(BaseModel):
+    identifier: str
+
+
+class ResetPassword(BaseModel):
+    identifier: str
+    code: str
+    new_password: str = Field(min_length=8, max_length=64)
+
+
+def public_user(user):
+    return {
+        "id": user["User_ID"],
+        "name": user["Name"],
+        "email": user["Email"],
+        "phone": user["Phone"],
+        "user_type": user["User_Type"],
+        "verification_status": user["Verification_Status"],
+    }
+
+
+def login_response(user):
+    return {"access_token": create_token(user), "token_type": "bearer", "user": public_user(user)}
+
+
+def check_can_login(user):
+    if not user["Is_Active"]:
+        raise HTTPException(403, "ACCOUNT_DISABLED")
+    if user["Verification_Status"] != "APPROVED":
+        raise HTTPException(403, "ACCOUNT_" + user["Verification_Status"])
+
+
+def check_unique(cur, email=None, phone=None):
+    if email:
+        cur.execute("SELECT 1 FROM Users WHERE Email = %s", (email,))
+        if cur.fetchone():
+            raise HTTPException(409, "Email already registered")
+    if phone:
+        cur.execute("SELECT 1 FROM Users WHERE Phone = %s", (phone,))
+        if cur.fetchone():
+            raise HTTPException(409, "Phone already registered")
+
+
+def find_user(cur, identifier):
+    """Finds a user by email, phone, CR number or charity license number."""
+    cur.execute(
+        """SELECT u.* FROM Users u
+           LEFT JOIN Restaurants r ON r.User_ID = u.User_ID
+           LEFT JOIN Charities c ON c.User_ID = u.User_ID
+           WHERE u.Email = %s OR u.Phone = %s OR r.Commercial_Register = %s OR c.License_Number = %s
+           LIMIT 1""",
+        (identifier, identifier, identifier, identifier),
+    )
+    return cur.fetchone()
+
+
+def send_code(cur, user, purpose):
+    """Creates a 6 digit code. Real SMS/email sending is not connected yet,
+    so in DEV_MODE the code is returned to the app and printed in the log."""
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    cur.execute("UPDATE Otp_Codes SET Used = TRUE WHERE User_ID = %s AND Purpose = %s", (user["User_ID"], purpose))
+    cur.execute(
+        "INSERT INTO Otp_Codes (User_ID, Purpose, Code_Hash, Expires_At) VALUES (%s, %s, %s, %s)",
+        (user["User_ID"], purpose, hashlib.sha256(code.encode()).hexdigest(), utc_now() + timedelta(minutes=5)),
+    )
+    log.info("%s code for user %s: %s", purpose, user["User_ID"], code)
+    return code
+
+
+def use_code(cur, user, purpose, code):
+    cur.execute(
+        """SELECT * FROM Otp_Codes WHERE User_ID = %s AND Purpose = %s AND Used = FALSE
+           ORDER BY Otp_ID DESC LIMIT 1 FOR UPDATE""",
+        (user["User_ID"], purpose),
+    )
+    otp = cur.fetchone()
+    if otp is None or otp["Expires_At"] < utc_now() or otp["Attempts"] >= 5:
+        raise HTTPException(400, "Code expired, request a new one")
+    if hashlib.sha256(code.strip().encode()).hexdigest() != otp["Code_Hash"]:
+        cur.execute("UPDATE Otp_Codes SET Attempts = Attempts + 1 WHERE Otp_ID = %s", (otp["Otp_ID"],))
+        # raising would roll back the attempt counter, so we commit it first
+        cur.connection.commit()
+        raise HTTPException(400, "Wrong code")
+    cur.execute("UPDATE Otp_Codes SET Used = TRUE WHERE Otp_ID = %s", (otp["Otp_ID"],))
+
+
+@router.post("/register/restaurant", status_code=201)
+def register_restaurant(body: RestaurantSignup):
+    if body.email.split("@")[1].lower() in FREE_EMAIL_DOMAINS:
+        raise HTTPException(400, "Please use your corporate email")
+    with get_cursor() as cur:
+        check_unique(cur, body.email, body.phone)
+        cur.execute("SELECT 1 FROM Restaurants WHERE Commercial_Register = %s", (body.commercial_register,))
+        if cur.fetchone():
+            raise HTTPException(409, "Commercial register already registered")
+        cur.execute(
+            """INSERT INTO Users (Name, Email, Phone, Password_Hash, User_Type, Verification_Status)
+               VALUES (%s, %s, %s, %s, 'RESTAURANT', 'PENDING')""",
+            (body.name, body.email, body.phone, hash_password(body.password)),
+        )
+        user_id = cur.lastrowid
+        cur.execute(
+            "INSERT INTO Restaurants (User_ID, Commercial_Register, Location_Lat, Location_Lng) VALUES (%s, %s, %s, %s)",
+            (user_id, body.commercial_register, body.lat, body.lng),
+        )
+    return {"id": user_id, "verification_status": "PENDING", "message": "Account created, waiting for verification"}
+
+
+@router.post("/register/charity", status_code=201)
+def register_charity(body: CharitySignup):
+    with get_cursor() as cur:
+        check_unique(cur, body.email, body.phone)
+        cur.execute("SELECT 1 FROM Charities WHERE License_Number = %s", (body.license_number,))
+        if cur.fetchone():
+            raise HTTPException(409, "License number already registered")
+        cur.execute(
+            """INSERT INTO Users (Name, Email, Phone, Password_Hash, User_Type, Verification_Status)
+               VALUES (%s, %s, %s, %s, 'CHARITY', 'PENDING')""",
+            (body.name, body.email, body.phone, hash_password(body.password)),
+        )
+        user_id = cur.lastrowid
+        cur.execute(
+            """INSERT INTO Charities (User_ID, License_Number, Authorized_Person, Location_Lat, Location_Lng, Coverage_Radius_KM)
+               VALUES (%s, %s, %s, %s, %s, %s)""",
+            (user_id, body.license_number, body.authorized_person, body.lat, body.lng, body.coverage_radius_km),
+        )
+    return {"id": user_id, "verification_status": "PENDING", "message": "Membership request sent"}
+
+
+@router.post("/register/individual", status_code=201)
+def register_individual(body: IndividualSignup):
+    with get_cursor() as cur:
+        check_unique(cur, body.email, body.phone)
+        password_hash = hash_password(body.password) if body.password else None
+        cur.execute(
+            "INSERT INTO Users (Name, Email, Phone, Password_Hash, User_Type) VALUES (%s, %s, %s, %s, 'INDIVIDUAL')",
+            (body.name, body.email, body.phone, password_hash),
+        )
+        cur.execute("SELECT * FROM Users WHERE User_ID = %s", (cur.lastrowid,))
+        user = cur.fetchone()
+        # the phone is confirmed with an OTP right after sign-up
+        code = send_code(cur, user, "LOGIN")
+    result = {"id": user["User_ID"], "message": "Account created, enter the code sent to your phone"}
+    if config.DEV_MODE:
+        result["dev_code"] = code
+    return result
+
+
+@router.post("/login")
+def login(body: Login):
+    identifier = body.identifier.strip()
+    with get_cursor() as cur:
+        if body.user_type == "CHARITY":
+            cur.execute(
+                "SELECT u.* FROM Users u JOIN Charities c ON c.User_ID = u.User_ID WHERE c.License_Number = %s",
+                (identifier,),
+            )
+        elif body.user_type == "INDIVIDUAL":
+            cur.execute(
+                "SELECT * FROM Users WHERE (Phone = %s OR Email = %s) AND User_Type = 'INDIVIDUAL'",
+                (identifier, identifier),
+            )
+        elif body.user_type == "RESTAURANT":
+            # Figure 5.4 says "username / corporate email": the CR number works as the username
+            cur.execute(
+                """SELECT u.* FROM Users u JOIN Restaurants r ON r.User_ID = u.User_ID
+                   WHERE u.Email = %s OR r.Commercial_Register = %s""",
+                (identifier, identifier),
+            )
+        else:
+            cur.execute("SELECT * FROM Users WHERE Email = %s AND User_Type = 'ADMIN'", (identifier,))
+        user = cur.fetchone()
+
+    if user is None or not check_password(body.password, user["Password_Hash"]):
+        raise HTTPException(401, "Wrong login details")
+    check_can_login(user)
+    return login_response(user)
+
+
+@router.post("/otp/request")
+def otp_request(body: OtpRequest):
+    with get_cursor() as cur:
+        cur.execute("SELECT * FROM Users WHERE Phone = %s AND User_Type = 'INDIVIDUAL'", (body.phone.strip(),))
+        user = cur.fetchone()
+        if user is None:
+            raise HTTPException(404, "No account with this phone, create one first")
+        code = send_code(cur, user, "LOGIN")
+    result = {"message": "Code sent"}
+    if config.DEV_MODE:
+        result["dev_code"] = code
+    return result
+
+
+@router.post("/otp/verify")
+def otp_verify(body: OtpVerify):
+    with get_cursor() as cur:
+        cur.execute("SELECT * FROM Users WHERE Phone = %s AND User_Type = 'INDIVIDUAL'", (body.phone.strip(),))
+        user = cur.fetchone()
+        if user is None:
+            raise HTTPException(400, "Wrong code")
+        use_code(cur, user, "LOGIN", body.code)
+    check_can_login(user)
+    return login_response(user)
+
+
+def oauth_user(provider, uid, email, name):
+    """Finds or creates the individual account linked to a Google/Apple identity."""
+    with get_cursor() as cur:
+        cur.execute(
+            "SELECT u.* FROM Users u JOIN Auth_Providers a ON a.User_ID = u.User_ID WHERE a.Provider = %s AND a.Provider_UID = %s",
+            (provider, uid),
+        )
+        user = cur.fetchone()
+        if user is None and email:
+            cur.execute("SELECT * FROM Users WHERE Email = %s", (email,))
+            user = cur.fetchone()
+            if user is not None and user["User_Type"] != "INDIVIDUAL":
+                raise HTTPException(409, "This email belongs to another account type")
+        if user is None:
+            cur.execute(
+                "INSERT INTO Users (Name, Email, User_Type) VALUES (%s, %s, 'INDIVIDUAL')",
+                (name or (email or "User").split("@")[0], email),
+            )
+            cur.execute("SELECT * FROM Users WHERE User_ID = %s", (cur.lastrowid,))
+            user = cur.fetchone()
+        cur.execute(
+            "INSERT IGNORE INTO Auth_Providers (User_ID, Provider, Provider_UID) VALUES (%s, %s, %s)",
+            (user["User_ID"], provider, uid),
+        )
+    check_can_login(user)
+    return login_response(user)
+
+
+@router.post("/oauth/google")
+def oauth_google(body: OAuthToken):
+    if not config.GOOGLE_CLIENT_IDS:
+        raise HTTPException(501, "Google sign-in is not configured on the server")
+    res = httpx.get("https://oauth2.googleapis.com/tokeninfo", params={"id_token": body.id_token}, timeout=10)
+    info = res.json() if res.status_code == 200 else {}
+    if info.get("aud") not in config.GOOGLE_CLIENT_IDS:
+        raise HTTPException(401, "Invalid Google token")
+    return oauth_user("GOOGLE", info["sub"], info.get("email"), body.name or info.get("name"))
+
+
+@router.post("/oauth/apple")
+def oauth_apple(body: OAuthToken):
+    if not config.APPLE_CLIENT_IDS:
+        raise HTTPException(501, "Apple sign-in is not configured on the server")
+    try:
+        key = jwt.PyJWKClient("https://appleid.apple.com/auth/keys").get_signing_key_from_jwt(body.id_token)
+        info = jwt.decode(
+            body.id_token, key.key, algorithms=["RS256"],
+            audience=config.APPLE_CLIENT_IDS, issuer="https://appleid.apple.com",
+        )
+    except jwt.PyJWTError:
+        raise HTTPException(401, "Invalid Apple token")
+    return oauth_user("APPLE", info["sub"], info.get("email"), body.name)
+
+
+@router.post("/password/forgot")
+def forgot_password(body: ForgotPassword):
+    result = {"message": "If the account exists, a reset code was sent"}
+    with get_cursor() as cur:
+        user = find_user(cur, body.identifier.strip())
+        if user is not None:
+            code = send_code(cur, user, "RESET")
+            if config.DEV_MODE:
+                result["dev_code"] = code
+    return result
+
+
+@router.post("/password/reset")
+def reset_password(body: ResetPassword):
+    with get_cursor() as cur:
+        user = find_user(cur, body.identifier.strip())
+        if user is None:
+            raise HTTPException(400, "Wrong code")
+        use_code(cur, user, "RESET", body.code)
+        cur.execute("UPDATE Users SET Password_Hash = %s WHERE User_ID = %s", (hash_password(body.new_password), user["User_ID"]))
+    return {"message": "Password changed"}
+
+
+@router.get("/me")
+def me(user=Depends(current_user)):
+    result = public_user(user)
+    with get_cursor() as cur:
+        if user["User_Type"] == "RESTAURANT":
+            cur.execute("SELECT * FROM Restaurants WHERE User_ID = %s", (user["User_ID"],))
+            result["restaurant"] = out(cur.fetchone())
+        elif user["User_Type"] == "CHARITY":
+            cur.execute("SELECT * FROM Charities WHERE User_ID = %s", (user["User_ID"],))
+            result["charity"] = out(cur.fetchone())
+    return result

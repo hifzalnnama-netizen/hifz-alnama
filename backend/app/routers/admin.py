@@ -1,0 +1,172 @@
+"""Admin: verify institutions, manage users, impact analytics (FR-12)."""
+from datetime import date, timedelta
+from typing import Literal, Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+
+from app.db import get_cursor, out_all, utc_now
+from app.security import require
+from app.services.notify import notify
+
+router = APIRouter(prefix="/admin", tags=["admin"])
+
+# rough average from food-waste studies: each kg of food not wasted avoids about 2.5 kg CO2e
+CO2_PER_KG_FOOD = 2.5
+
+USER_SQL = """SELECT u.User_ID, u.Name, u.Email, u.Phone, u.User_Type, u.Verification_Status, u.Is_Active, u.Created_At,
+                     r.Commercial_Register, r.Rating, c.License_Number, c.Authorized_Person, c.Coverage_Radius_KM
+              FROM Users u
+              LEFT JOIN Restaurants r ON r.User_ID = u.User_ID
+              LEFT JOIN Charities c ON c.User_ID = u.User_ID"""
+
+
+class UserUpdate(BaseModel):
+    is_active: bool
+
+
+@router.get("/verifications")
+def pending_verifications(admin=Depends(require("ADMIN"))):
+    with get_cursor() as cur:
+        cur.execute(USER_SQL + " WHERE u.Verification_Status = 'PENDING' ORDER BY u.Created_At")
+        return out_all(cur.fetchall())
+
+
+def set_verification(user_id, status):
+    with get_cursor() as cur:
+        affected = cur.execute(
+            """UPDATE Users SET Verification_Status = %s
+               WHERE User_ID = %s AND User_Type IN ('RESTAURANT', 'CHARITY')""",
+            (status, user_id),
+        )
+        if affected == 0:
+            raise HTTPException(404, "Institution not found")
+        message = "تم توثيق حسابك، يمكنك الآن تسجيل الدخول" if status == "APPROVED" else "عذراً، تم رفض طلب التوثيق"
+        notify(cur, user_id, "VERIFICATION", message)
+    return {"user_id": user_id, "verification_status": status}
+
+
+@router.post("/verifications/{user_id}/approve")
+def approve(user_id: int, admin=Depends(require("ADMIN"))):
+    return set_verification(user_id, "APPROVED")
+
+
+@router.post("/verifications/{user_id}/reject")
+def reject(user_id: int, admin=Depends(require("ADMIN"))):
+    return set_verification(user_id, "REJECTED")
+
+
+@router.get("/users")
+def users(user_type: Optional[Literal["RESTAURANT", "CHARITY", "INDIVIDUAL", "ADMIN"]] = None, admin=Depends(require("ADMIN"))):
+    with get_cursor() as cur:
+        if user_type:
+            cur.execute(USER_SQL + " WHERE u.User_Type = %s ORDER BY u.Created_At DESC", (user_type,))
+        else:
+            cur.execute(USER_SQL + " ORDER BY u.Created_At DESC")
+        return out_all(cur.fetchall())
+
+
+@router.patch("/users/{user_id}")
+def update_user(user_id: int, body: UserUpdate, admin=Depends(require("ADMIN"))):
+    if user_id == admin["User_ID"]:
+        raise HTTPException(400, "You cannot disable your own account")
+    with get_cursor() as cur:
+        if cur.execute("UPDATE Users SET Is_Active = %s WHERE User_ID = %s", (body.is_active, user_id)) == 0:
+            cur.execute("SELECT 1 FROM Users WHERE User_ID = %s", (user_id,))
+            if cur.fetchone() is None:
+                raise HTTPException(404, "User not found")
+    return {"user_id": user_id, "is_active": body.is_active}
+
+
+def meal_totals(cur, where="1=1", params=()):
+    """Counts used by the dashboard tiles and the donation report."""
+    cur.execute(
+        f"""SELECT COUNT(*) AS total,
+                   COALESCE(SUM(Status = 'DELIVERED'), 0) AS completed,
+                   COALESCE(SUM(Status IN ('AVAILABLE', 'RESERVED')), 0) AS pending,
+                   COALESCE(SUM(Status = 'EXPIRED'), 0) AS expired,
+                   COALESCE(SUM(Quantity_KG), 0) AS total_kg,
+                   COALESCE(SUM(CASE WHEN Status = 'DELIVERED' THEN Quantity_KG END), 0) AS rescued_kg
+            FROM Meals WHERE {where}""",
+        params,
+    )
+    row = cur.fetchone()
+    return {
+        "total_donations": int(row["total"]),
+        "completed_donations": int(row["completed"]),
+        "pending_donations": int(row["pending"]),
+        "expired_donations": int(row["expired"]),
+        "total_kg": round(float(row["total_kg"]), 1),
+        "rescued_kg": round(float(row["rescued_kg"]), 1),
+    }
+
+
+@router.get("/analytics")
+def analytics(admin=Depends(require("ADMIN"))):
+    with get_cursor() as cur:
+        totals = meal_totals(cur)
+
+        cur.execute("SELECT User_Type, COUNT(*) AS n FROM Users GROUP BY User_Type")
+        users_by_type = {r["User_Type"]: r["n"] for r in cur.fetchall()}
+
+        cur.execute("SELECT COUNT(*) AS n FROM Users WHERE Verification_Status = 'PENDING'")
+        pending_verifications = cur.fetchone()["n"]
+
+        cur.execute(
+            """SELECT COUNT(*) AS n FROM Users
+               WHERE User_Type = 'CHARITY' AND Verification_Status = 'APPROVED' AND Is_Active"""
+        )
+        active_charities = cur.fetchone()["n"]
+
+        # donations per month for the last 6 months (the chart on the dashboard)
+        first_month = (utc_now().date().replace(day=1) - timedelta(days=150)).replace(day=1)
+        cur.execute(
+            """SELECT DATE_FORMAT(Created_At, '%%Y-%%m') AS month, COUNT(*) AS n
+               FROM Meals WHERE Created_At >= %s GROUP BY month""",
+            (first_month,),
+        )
+        counts = {r["month"]: r["n"] for r in cur.fetchall()}
+
+    monthly = []
+    month = first_month
+    for _ in range(6):
+        key = month.strftime("%Y-%m")
+        monthly.append({"month": key, "count": counts.get(key, 0)})
+        month = (month + timedelta(days=32)).replace(day=1)
+
+    return {
+        **totals,
+        "active_charities": active_charities,
+        "pending_verifications": pending_verifications,
+        "users_by_type": users_by_type,
+        "monthly": monthly,
+        "meals_rescued": totals["completed_donations"],
+        "kg_rescued": totals["rescued_kg"],
+        "co2_avoided_kg": round(totals["rescued_kg"] * CO2_PER_KG_FOOD, 1),
+    }
+
+
+@router.get("/report")
+def donation_report(date_from: date, date_to: date, admin=Depends(require("ADMIN"))):
+    """Donation report for a date range (both days included)."""
+    if date_to < date_from:
+        raise HTTPException(400, "date_to must be after date_from")
+    with get_cursor() as cur:
+        totals = meal_totals(cur, "Created_At >= %s AND Created_At < %s", (date_from, date_to + timedelta(days=1)))
+    return {"date_from": date_from.isoformat(), "date_to": date_to.isoformat(), **totals}
+
+
+@router.get("/meals")
+def all_meals(status: Optional[Literal["AVAILABLE", "RESERVED", "DELIVERED", "EXPIRED"]] = None, admin=Depends(require("ADMIN"))):
+    """Every donation in the system, newest first."""
+    sql = """SELECT m.*, u.Name AS Donor_Name, u.User_Type AS Donor_Type, r.Name AS Requester_Name
+             FROM Meals m
+             JOIN Users u ON u.User_ID = m.Owner_User_ID
+             LEFT JOIN Orders o ON o.Meal_ID = m.Meal_ID
+             LEFT JOIN Users r ON r.User_ID = o.Requester_User_ID"""
+    with get_cursor() as cur:
+        if status:
+            cur.execute(sql + " WHERE m.Status = %s ORDER BY m.Created_At DESC LIMIT 200", (status,))
+        else:
+            cur.execute(sql + " ORDER BY m.Created_At DESC LIMIT 200")
+        return out_all(cur.fetchall())
