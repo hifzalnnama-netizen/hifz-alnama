@@ -89,11 +89,15 @@ def _google(image):
     else:
         client = genai.Client(api_key=config.GEMINI_API_KEY)
 
-    response = client.models.generate_content(
-        model=config.GEMINI_MODEL,
-        contents=[types.Part.from_bytes(data=image, mime_type=mime_type(image) or "image/jpeg"), PROMPT],
-        config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0),
-    )
+    contents = [types.Part.from_bytes(data=image, mime_type=mime_type(image) or "image/jpeg"), PROMPT]
+    settings = types.GenerateContentConfig(response_mime_type="application/json", temperature=0)
+    try:
+        response = client.models.generate_content(model=config.GEMINI_MODEL, contents=contents, config=settings)
+    except genai.errors.APIError as e:
+        if e.code not in (429, 503) or not config.GEMINI_FALLBACK_MODEL:
+            raise
+        log.info("%s is busy, trying %s", config.GEMINI_MODEL, config.GEMINI_FALLBACK_MODEL)
+        response = client.models.generate_content(model=config.GEMINI_FALLBACK_MODEL, contents=contents, config=settings)
     data = json.loads(response.text)
 
     # never trust the model output blindly

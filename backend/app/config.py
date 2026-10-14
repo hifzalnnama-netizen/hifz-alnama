@@ -29,6 +29,8 @@ GOOGLE_CLOUD_PROJECT = os.getenv("GOOGLE_CLOUD_PROJECT", "")
 GOOGLE_CLOUD_LOCATION = os.getenv("GOOGLE_CLOUD_LOCATION", "us-central1")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
+# used when the main model is busy (Google answers 503 / 429 at peak times)
+GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-flash-lite-latest")
 AI_LOW_CONFIDENCE = float(os.getenv("AI_LOW_CONFIDENCE", "0.6"))
 
 # Empty key = routes are calculated locally (straight lines, nearest stop first).
