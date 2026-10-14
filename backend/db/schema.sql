@@ -1,9 +1,3 @@
--- Hifz Al-Na'ma database (MySQL 8, 3NF).
--- Based on Table 5.1 of the report, plus the gaps listed in REQUIREMENTS.md section 8.2.
--- The API runs this file on startup, so every statement must be safe to run twice.
--- After changing a table here, run `docker compose down -v` once to rebuild the database.
--- All times are stored in UTC.
-
 CREATE TABLE IF NOT EXISTS Users (
   User_ID             INT AUTO_INCREMENT PRIMARY KEY,
   Name                VARCHAR(120) NOT NULL,
@@ -38,8 +32,6 @@ CREATE TABLE IF NOT EXISTS Restaurants (
   FOREIGN KEY (User_ID) REFERENCES Users(User_ID)
 );
 
--- Coverage area is a circle (center + radius) instead of a GEOMETRY polygon.
--- It is easier to enter in the app and gives the same result for the pilot.
 CREATE TABLE IF NOT EXISTS Charities (
   Charity_ID         INT AUTO_INCREMENT PRIMARY KEY,
   User_ID            INT NOT NULL UNIQUE,
@@ -52,7 +44,6 @@ CREATE TABLE IF NOT EXISTS Charities (
   FOREIGN KEY (User_ID) REFERENCES Users(User_ID)
 );
 
--- A meal belongs to a user, so both restaurants and individuals can donate (FR-10).
 CREATE TABLE IF NOT EXISTS Meals (
   Meal_ID        INT AUTO_INCREMENT PRIMARY KEY,
   Owner_User_ID  INT NOT NULL,

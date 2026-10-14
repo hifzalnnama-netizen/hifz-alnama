@@ -1,20 +1,18 @@
 import os
 import uuid
 
-# tests use their own database so demo data is never touched
 os.environ["DB_NAME"] = os.getenv("TEST_DB_NAME", "hifz_test")
 os.environ["SEED_DEMO"] = "false"
 os.environ["AI_MODE"] = "mock"
 os.environ["DEV_MODE"] = "true"
 os.environ["GOOGLE_MAPS_API_KEY"] = ""
-os.environ["SMTP_HOST"] = ""  # tests must never send real emails
+os.environ["SMTP_HOST"] = ""  
+import pytest  
+from fastapi.testclient import TestClient  
 
-import pytest  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
-
-from app import config, db  # noqa: E402
-from app.main import app  # noqa: E402
-from app.seed import ALBAHA  # noqa: E402
+from app import config, db  
+from app.main import app  
+from app.seed import ALBAHA  
 
 TABLES = ["Ratings", "Notifications", "Otp_Codes", "Orders", "Meals", "Auth_Providers", "Restaurants", "Charities", "Users"]
 PASSWORD = "Test@12345"

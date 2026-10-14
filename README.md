@@ -31,14 +31,14 @@ Stop: `docker compose down` (data is kept). Delete all data: `docker compose dow
 
 ### Demo accounts (created automatically)
 
-| Role       | Sign in with                  | Password        |
-| ---------- | ----------------------------- | --------------- |
-| Restaurant | `demo@albaha-restaurant.sa` | `Demo@12345`  |
-| Charity    | license `CH-1001`           | `Demo@12345`  |
-| Individual | `0500000001`                | `Demo@12345`  |
-| Admin      | `admin@hifz.sa`             | `Admin@12345` |
-| Restaurant (waiting for admin) | `pending@albaha-bakery.sa` | `Demo@12345` |
-| Charity (waiting for admin) | license `CH-2002` | `Demo@12345` |
+| Role                           | Sign in with                  | Password        |
+| ------------------------------ | ----------------------------- | --------------- |
+| Restaurant                     | `demo@albaha-restaurant.sa` | `Demo@12345`  |
+| Charity                        | license `CH-1001`           | `Demo@12345`  |
+| Individual                     | `0500000001`                | `Demo@12345`  |
+| Admin                          | `admin@hifz.sa`             | `Admin@12345` |
+| Restaurant (waiting for admin) | `pending@albaha-bakery.sa`  | `Demo@12345`  |
+| Charity (waiting for admin)    | license `CH-2002`           | `Demo@12345`  |
 
 Four demo meals are placed around Al-Baha and are re-created whenever they have all expired.
 OTP, email-confirmation and password-reset codes appear on screen as "وضع التجربة" while `DEV_MODE=true`, because no SMS provider is connected.
@@ -78,8 +78,8 @@ The first screen matches the mock-up (Figure 5.3), so two options are hidden the
 
 - **Long-press the name "حفظ النعمة"** to change the server address.
 - **Long-press the logo** to open the admin login.
-On a real phone, find the PC's IP with `ipconfig` (Windows) or `ifconfig` (macOS/Linux).
-If the phone cannot connect, allow port 8000 in the PC firewall.
+  On a real phone, find the PC's IP with `ipconfig` (Windows) or `ifconfig` (macOS/Linux).
+  If the phone cannot connect, allow port 8000 in the PC firewall.
 
 Build an Android APK to install on any phone:
 
@@ -95,12 +95,12 @@ The file is created at `app/build/app/outputs/flutter-apk/app-release.apk`.
 
 Copy `.env.example` to `.env`, fill in the keys, then run `docker compose up -d` again.
 
-| Feature                       | Setting                                                                                                           | Without it                                                                                                            |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| AI food recognition (FR-2)    | `AI_MODE=gemini` + `GEMINI_API_KEY`, or `AI_MODE=vertex` + `GOOGLE_CLOUD_PROJECT`                         | `mock`: a fixed fake answer per photo. Some photos come back with low confidence, which shows the manual-entry flow |
-| Road routes (FR-8)            | `GOOGLE_MAPS_API_KEY` with the **Routes API** enabled                                                     | Nearest-stop-first order, straight lines, ~30 km/h estimate                                                           |
-| Google / Apple sign-in (FR-9) | `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS` + the `google_sign_in` / `sign_in_with_apple` packages in the app | The buttons show "not configured". OTP sign-in works                                                                  |
-| Codes by email                | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` (Brevo: `smtp-relay.brevo.com`, port 587, the SMTP login + SMTP key, a verified sender) | Codes are only shown on screen in `DEV_MODE`                                          |
+| Feature                       | Setting                                                                                                                                                             | Without it                                                                                                            |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| AI food recognition (FR-2)    | `AI_MODE=gemini` + `GEMINI_API_KEY`, or `AI_MODE=vertex` + `GOOGLE_CLOUD_PROJECT`                                                                           | `mock`: a fixed fake answer per photo. Some photos come back with low confidence, which shows the manual-entry flow |
+| Road routes (FR-8)            | `GOOGLE_MAPS_API_KEY` with the **Routes API** enabled                                                                                                       | Nearest-stop-first order, straight lines, ~30 km/h estimate                                                           |
+| Google / Apple sign-in (FR-9) | `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS` + the `google_sign_in` / `sign_in_with_apple` packages in the app                                                   | The buttons show "not configured". OTP sign-in works                                                                  |
+| Codes by email                | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` (Brevo: `smtp-relay.brevo.com`, port 587, the SMTP login + SMTP key, a verified sender) | Codes are only shown on screen in `DEV_MODE`                                                                        |
 
 Map tiles come from OpenStreetMap, so the app needs no Maps key to show maps.
 
@@ -136,17 +136,17 @@ app/lib/
 
 ### Design decisions (differences from the report)
 
-| Report                     | Implementation                                              | Why                                                       |
-| -------------------------- | ----------------------------------------------------------- | --------------------------------------------------------- |
-| Separate microservices     | One FastAPI app, one router per service                     | Same separation, much simpler to run (REQUIREMENTS §7)   |
-| `Meals.Rest_ID`          | `Meals.Owner_User_ID` + per-meal location                 | Individuals can donate too (FR-10)                        |
-| `Orders.Charity_ID`      | `Orders.Requester_User_ID`                                | Individuals can request meals (UC-4)                      |
-| `Coverage_Area GEOMETRY` | Center point + `Coverage_Radius_KM`                       | Easy to enter in the app, same result for the pilot       |
-| Real-time push             | App checks `/notifications` every 15 s                    | No Firebase setup needed. The delay is at most 15 seconds |
-| Google Maps tiles          | OpenStreetMap tiles in the app, Google Routes on the server | Works without a key on every device                       |
-| `EXPIRED` status         | Set automatically before every meals query                  | No background job needed                                  |
-| Server messages          | Error texts are Arabic on the server                        | The UI is Arabic only, so no translation table in the app |
-| Sample screens           | Admin dashboard, PDF report, register and donation screens follow the presentation (`docs/`) | Same look the committee saw |
+| Report                     | Implementation                                                                                 | Why                                                       |
+| -------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Separate microservices     | One FastAPI app, one router per service                                                        | Same separation, much simpler to run (REQUIREMENTS §7)   |
+| `Meals.Rest_ID`          | `Meals.Owner_User_ID` + per-meal location                                                    | Individuals can donate too (FR-10)                        |
+| `Orders.Charity_ID`      | `Orders.Requester_User_ID`                                                                   | Individuals can request meals (UC-4)                      |
+| `Coverage_Area GEOMETRY` | Center point + `Coverage_Radius_KM`                                                          | Easy to enter in the app, same result for the pilot       |
+| Real-time push             | App checks `/notifications` every 15 s                                                       | No Firebase setup needed. The delay is at most 15 seconds |
+| Google Maps tiles          | OpenStreetMap tiles in the app, Google Routes on the server                                    | Works without a key on every device                       |
+| `EXPIRED` status         | Set automatically before every meals query                                                     | No background job needed                                  |
+| Server messages            | Error texts are Arabic on the server                                                           | The UI is Arabic only, so no translation table in the app |
+| Sample screens             | Admin dashboard, PDF report, register and donation screens follow the presentation (`docs/`) | Same look the committee saw                               |
 
 Atomic reservation (FR-7, TC-3) is a single SQL update in [`routers/meals.py`](backend/app/routers/meals.py):
 
