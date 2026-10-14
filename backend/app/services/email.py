@@ -1,4 +1,4 @@
-"""Sends emails (codes and account updates) through SMTP, e.g. Gmail with an App Password.
+"""Sends emails (codes and account updates) through SMTP, e.g. Brevo or Gmail.
 
 If SMTP is not set up, nothing is sent and the caller keeps working (DEV_MODE shows codes in the app).
 """
@@ -22,7 +22,7 @@ def send(to, subject, body):
     if not enabled() or not to:
         return False
     msg = EmailMessage()
-    msg["From"] = formataddr(("حفظ النعمة", config.SMTP_USER))
+    msg["From"] = formataddr(("حفظ النعمة", config.SMTP_FROM))
     msg["To"] = to
     msg["Subject"] = subject
     msg.set_content(body)

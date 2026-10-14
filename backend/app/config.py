@@ -38,10 +38,13 @@ GOOGLE_MAPS_API_KEY = os.getenv("GOOGLE_MAPS_API_KEY", "")
 GOOGLE_CLIENT_IDS = [c.strip() for c in os.getenv("GOOGLE_CLIENT_IDS", "").split(",") if c.strip()]
 APPLE_CLIENT_IDS = [c.strip() for c in os.getenv("APPLE_CLIENT_IDS", "").split(",") if c.strip()]
 
-# Email for reset / sign-in codes. With Gmail use smtp.gmail.com, port 587 and an App Password.
+# Email for reset / sign-in codes, through any SMTP service (Brevo, Gmail, ...).
+# Brevo: smtp-relay.brevo.com, port 587, the SMTP login + SMTP key, and a verified sender in SMTP_FROM.
 SMTP_HOST = os.getenv("SMTP_HOST", "")
 SMTP_PORT = int(os.getenv("SMTP_PORT") or "587")
 SMTP_USER = os.getenv("SMTP_USER", "")
 SMTP_PASS = os.getenv("SMTP_PASS", "").replace(" ", "")  # Google shows app passwords with spaces
+# the address people see the email coming from; Gmail uses the login itself
+SMTP_FROM = os.getenv("SMTP_FROM", "") or SMTP_USER
 
 UPLOAD_DIR = os.getenv("UPLOAD_DIR", os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads"))
