@@ -28,7 +28,7 @@ AI_MODE = os.getenv("AI_MODE", "mock")
 GOOGLE_CLOUD_PROJECT = os.getenv("GOOGLE_CLOUD_PROJECT", "")
 GOOGLE_CLOUD_LOCATION = os.getenv("GOOGLE_CLOUD_LOCATION", "us-central1")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
 AI_LOW_CONFIDENCE = float(os.getenv("AI_LOW_CONFIDENCE", "0.6"))
 
 # Empty key = routes are calculated locally (straight lines, nearest stop first).
