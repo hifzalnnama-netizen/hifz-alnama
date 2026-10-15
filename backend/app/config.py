@@ -18,7 +18,7 @@ ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "admin@hifz.sa")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "Admin@12345")
 SEED_DEMO = env_bool("SEED_DEMO", True)
 
-AI_MODE = os.getenv("AI_MODE", "GEMINI")
+AI_MODE = os.getenv("AI_MODE", "mock")  # mock works without a key; .env sets gemini
 GOOGLE_CLOUD_PROJECT = os.getenv("GOOGLE_CLOUD_PROJECT", "")
 GOOGLE_CLOUD_LOCATION = os.getenv("GOOGLE_CLOUD_LOCATION", "us-central1")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
