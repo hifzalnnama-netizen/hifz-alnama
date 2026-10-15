@@ -104,6 +104,7 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   Map? stats;
+  bool failed = false;
 
   @override
   void initState() {
@@ -112,16 +113,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> load() async {
+    setState(() => failed = false);
     try {
       final res = await Api.instance.get('/admin/analytics');
       if (mounted) setState(() => stats = res);
     } catch (e) {
+      if (mounted) setState(() => failed = true);
       if (mounted) showMessage(context, e, error: true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (stats == null && failed) return RetryMessage(onRetry: load);
     if (stats == null) return const Center(child: CircularProgressIndicator.adaptive());
     final monthly = stats!['monthly'] as List;
     // the server sends months as "2026-05"; take the "05" part and look up its Arabic name
@@ -444,6 +448,7 @@ class _ReportScreenState extends State<ReportScreen> {
   late DateTime from = DateTime(DateTime.now().year, DateTime.now().month, 1);
   DateTime to = DateTime.now();
   Map? report;
+  bool failed = false;
   bool exporting = false;
 
   @override
@@ -456,10 +461,12 @@ class _ReportScreenState extends State<ReportScreen> {
   String apiDay(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   Future<void> load() async {
+    setState(() => failed = false);
     try {
       final res = await Api.instance.get('/admin/report', query: {'date_from': apiDay(from), 'date_to': apiDay(to)});
       if (mounted) setState(() => report = res);
     } catch (e) {
+      if (mounted) setState(() => failed = true);
       if (mounted) showMessage(context, e, error: true);
     }
   }
@@ -520,7 +527,9 @@ class _ReportScreenState extends State<ReportScreen> {
                   ),
                 ),
                 const SizedBox(height: 6),
-                if (report == null)
+                if (report == null && failed)
+                  RetryMessage(onRetry: load)
+                else if (report == null)
                   const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator.adaptive()))
                 else
                   // the card stays short like the sample screen; the PDF has all the rows

@@ -28,7 +28,9 @@ class _OtpScreenState extends State<OtpScreen> {
   Future<void> resend() async {
     setState(() => loading = true);
     try {
-      final res = await Api.instance.post('/auth/otp/request', {'phone': widget.phone});
+      final res = forEmail
+          ? await Api.instance.post('/auth/verify-email/resend', {'identifier': widget.email})
+          : await Api.instance.post('/auth/otp/request', {'phone': widget.phone});
       if (mounted) setState(() => devCode = res['dev_code']);
     } catch (e) {
       if (mounted) showMessage(context, e, error: true);
@@ -81,15 +83,13 @@ class _OtpScreenState extends State<OtpScreen> {
             ),
             const SizedBox(height: 16),
             LoadingButton(label: 'تأكيد', loading: loading, onPressed: verify),
-            if (!forEmail) ...[
-              const SizedBox(height: 8),
-              Center(
-                child: TextButton(
-                  onPressed: loading ? null : resend,
-                  child: const Text('إعادة إرسال الرمز', style: TextStyle(fontWeight: FontWeight.bold)),
-                ),
+            const SizedBox(height: 8),
+            Center(
+              child: TextButton(
+                onPressed: loading ? null : resend,
+                child: const Text('إعادة إرسال الرمز', style: TextStyle(fontWeight: FontWeight.bold)),
               ),
-            ],
+            ),
           ],
         ),
       ),

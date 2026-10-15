@@ -333,11 +333,12 @@ POST  /api/v1/auth/login                     (email / CR / license / phone + pas
 POST  /api/v1/auth/otp/request | /otp/verify FR-9
 POST  /api/v1/auth/oauth/{google|apple}      FR-9
 POST  /api/v1/auth/password/forgot | /reset
-POST  /api/v1/auth/verify-email              FR-1 (restaurant confirms its corporate email)
+POST  /api/v1/auth/verify-email | /verify-email/resend   FR-1 (restaurant confirms its corporate email)
 GET   /api/v1/meals/nearby?lat&lng&radius&category&min_qty   FR-6
 GET   /api/v1/meals/mine
 GET   /api/v1/meals/{id}
 POST  /api/v1/meals/{id}/reserve             FR-7 (atomic, 409 if taken)
+DELETE /api/v1/meals/{id}                    (donor withdraws a meal while it is still AVAILABLE)
 GET   /api/v1/orders/{id}/route              FR-8
 PATCH /api/v1/orders/{id}  (driver, logistics_status)
 DELETE /api/v1/orders/{id}  (cancel while PENDING, meal becomes AVAILABLE again)

@@ -23,6 +23,7 @@ const _accountErrors = <String, String>{
   'ACCOUNT_PENDING': 'حسابك قيد المراجعة من الإدارة',
   'ACCOUNT_REJECTED': 'عذراً، تم رفض طلب التوثيق',
   'ACCOUNT_DISABLED': 'تم إيقاف هذا الحساب',
+  'ACCOUNT_EMAIL_UNVERIFIED': 'أكّد بريد المنشأة أولاً',
 };
 
 /// One place for every call to the backend. Keeps the token and the server address.
@@ -95,7 +96,7 @@ class Api {
     } on TimeoutException {
       throw ApiException(0, 'انتهت مهلة الاتصال بالخادم');
     } catch (_) {
-      throw ApiException(0, 'تعذّر الاتصال بالخادم. تأكد من عنوان الخادم في الإعدادات');
+      throw ApiException(0, 'تعذّر الاتصال بالخادم. اضغط مطولاً على اسم التطبيق في الشاشة الأولى لتغيير عنوانه');
     }
 
     final text = utf8.decode(response.bodyBytes);
@@ -108,8 +109,8 @@ class Api {
     }
     if (response.statusCode < 400) return data;
 
-    // session ended: go back to the start screen
-    if (response.statusCode == 401 && token != null) {
+    // session ended: go back to the start screen (a wrong password on the sign-in screens is not that)
+    if (response.statusCode == 401 && token != null && !path.startsWith('/auth/')) {
       await logout();
       navigatorKey.currentState?.pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const SplashScreen()),
@@ -121,7 +122,11 @@ class Api {
     if (detail is String) {
       throw ApiException(response.statusCode, _accountErrors[detail] ?? detail, detail);
     }
-    // FastAPI validation errors come as a list
+    // FastAPI validation errors come as a list; name the first bad field
+    if (detail is List && detail.isNotEmpty && detail.first is Map) {
+      final field = (detail.first['loc'] as List?)?.last;
+      throw ApiException(response.statusCode, 'تأكد من صحة الحقل: $field');
+    }
     throw ApiException(response.statusCode, 'تأكد من صحة البيانات المدخلة');
   }
 }

@@ -49,8 +49,10 @@ def current_user(creds: HTTPAuthorizationCredentials = Depends(bearer)):
     with get_cursor() as cur:
         cur.execute("SELECT * FROM Users WHERE User_ID = %s", (payload["sub"],))
         user = cur.fetchone()
-    if user is None or not user["Is_Active"]:
+    if user is None:
         raise HTTPException(401, "انتهت الجلسة، سجّل الدخول مرة أخرى")
+    if not user["Is_Active"]:
+        raise HTTPException(401, "ACCOUNT_DISABLED")
     return user
 
 

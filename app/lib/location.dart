@@ -61,6 +61,7 @@ class LocationPicker extends StatefulWidget {
 class _LocationPickerState extends State<LocationPicker> {
   final mapController = MapController();
   late LatLng point = widget.initial ?? defaultCenter;
+  late bool chosen = widget.initial != null; // false until GPS or a tap gives a real point
   bool locating = false;
 
   @override
@@ -88,7 +89,10 @@ class _LocationPickerState extends State<LocationPicker> {
       }
       return;
     }
-    setState(() => point = here);
+    setState(() {
+      point = here;
+      chosen = true;
+    });
     mapController.move(here, 15);
     widget.onChanged(here);
   }
@@ -108,7 +112,10 @@ class _LocationPickerState extends State<LocationPicker> {
                 initialCenter: point,
                 initialZoom: 14,
                 onTap: (_, p) {
-                  setState(() => point = p);
+                  setState(() {
+                    point = p;
+                    chosen = true;
+                  });
                   widget.onChanged(p);
                 },
               ),
@@ -116,6 +123,11 @@ class _LocationPickerState extends State<LocationPicker> {
             ),
           ),
         ),
+        if (!chosen)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text('اضغط على الخريطة لتحديد الموقع', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.black54)),
+          ),
         TextButton.icon(
           onPressed: locating ? null : () => useMyLocation(),
           icon: locating

@@ -277,7 +277,31 @@ class DevCodeBox extends StatelessWidget {
   }
 }
 
-String? requiredField(String? v) => (v == null || v.trim().isEmpty) ? 'هذا الحقل مطلوب' : null;
+/// Orange stars, e.g. 3 of 5. [value] may be a fraction like 3.5.
+class Stars extends StatelessWidget {
+  final num value;
+  const Stars(this.value, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 1; i <= 5; i++)
+          Icon(i <= value.round() ? Icons.star : Icons.star_border, size: 16, color: AppColors.orange),
+      ],
+    );
+  }
+}
+
+// same rules as the server (min 2 characters), so the user sees the problem before sending
+String? requiredField(String? v) {
+  if (v == null || v.trim().isEmpty) return 'هذا الحقل مطلوب';
+  if (v.trim().length < 2) return 'حرفان على الأقل';
+  return null;
+}
+
+bool looksLikeEmail(String v) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v.trim());
 
 String? phoneField(String? v) {
   // optional + then 9 to 15 digits, e.g. 0501234567 or +966501234567
@@ -287,7 +311,7 @@ String? phoneField(String? v) {
 
 String? optionalEmail(String? v) {
   if (v == null || v.trim().isEmpty) return null;
-  return v.contains('@') ? null : 'البريد الإلكتروني غير صحيح';
+  return looksLikeEmail(v) ? null : 'البريد الإلكتروني غير صحيح';
 }
 
 class StatusChip extends StatelessWidget {
@@ -354,6 +378,27 @@ class EmptyState extends StatelessWidget {
         const SizedBox(height: 12),
         Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, color: Colors.black54)),
       ],
+    );
+  }
+}
+
+/// Shown instead of an endless spinner when the first load fails.
+class RetryMessage extends StatelessWidget {
+  final VoidCallback onRetry;
+  const RetryMessage({super.key, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.cloud_off, size: 48, color: AppColors.lightGreen),
+          const SizedBox(height: 8),
+          const Text('تعذّر الاتصال بالخادم'),
+          TextButton(onPressed: onRetry, child: const Text('إعادة المحاولة')),
+        ],
+      ),
     );
   }
 }

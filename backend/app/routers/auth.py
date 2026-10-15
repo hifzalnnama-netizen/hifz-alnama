@@ -54,6 +54,10 @@ class IndividualSignup(BaseModel):
     password: Optional[str] = Field(default=None, min_length=8, max_length=64)
 
 
+class ResendEmailCode(BaseModel):
+    identifier: str  # the restaurant's email or CR number
+
+
 class Login(BaseModel):
     user_type: Literal["RESTAURANT", "CHARITY", "INDIVIDUAL", "ADMIN"]
     identifier: str  # email, license number or phone, depending on user_type
@@ -87,6 +91,16 @@ class ResetPassword(BaseModel):
     identifier: str
     code: str
     new_password: str = Field(min_length=8, max_length=64)
+
+
+def clean_phone(text):
+    """One spelling for every Saudi number: 0501234567, +966501234567 and 00966501234567 are the same account."""
+    text = text.strip().replace(" ", "")
+    if text.startswith("+966"):
+        text = "0" + text[4:]
+    elif text.startswith("00966"):
+        text = "0" + text[5:]
+    return text
 
 
 def public_user(user):
@@ -123,7 +137,7 @@ def find_user(cur, identifier):
            LEFT JOIN Charities c ON c.User_ID = u.User_ID
            WHERE u.Email = %s OR u.Phone = %s OR r.Commercial_Register = %s OR c.License_Number = %s
            LIMIT 1""",
-        (identifier, identifier, identifier, identifier),
+        (identifier, clean_phone(identifier), identifier, identifier),
     )
     return cur.fetchone()
 
@@ -172,15 +186,16 @@ def with_dev_code(result, code):
 def register_restaurant(body: RestaurantSignup):
     if body.email.split("@")[1].lower() in FREE_EMAIL_DOMAINS:
         raise HTTPException(400, "يرجى استخدام البريد الإلكتروني الرسمي للمنشأة")
+    phone = clean_phone(body.phone) if body.phone else None
     with get_cursor() as cur:
-        check_unique(cur, body.email, body.phone)
+        check_unique(cur, body.email, phone)
         cur.execute("SELECT 1 FROM Restaurants WHERE Commercial_Register = %s", (body.commercial_register,))
         if cur.fetchone():
             raise HTTPException(409, "رقم السجل التجاري مسجل مسبقاً")
         cur.execute(
             """INSERT INTO Users (Name, Email, Phone, Password_Hash, User_Type, Verification_Status)
                VALUES (%s, %s, %s, %s, 'RESTAURANT', 'PENDING')""",
-            (body.name, body.email, body.phone, hash_password(body.password)),
+            (body.name, body.email, phone, hash_password(body.password)),
         )
         user_id = cur.lastrowid
         cur.execute(
@@ -192,6 +207,17 @@ def register_restaurant(body: RestaurantSignup):
         # FR-1: the restaurant proves it owns the corporate email before the admin sees the request
         code = send_code(cur, user, "VERIFY")
     return with_dev_code({"id": user_id, "verification_status": "PENDING"}, code)
+
+
+@router.post("/verify-email/resend")
+def resend_email_code(body: ResendEmailCode):
+    """A restaurant whose first code expired asks for a new one (by email or CR number)."""
+    with get_cursor() as cur:
+        user = find_user(cur, body.identifier.strip())
+        if user is None or user["User_Type"] != "RESTAURANT" or user["Email_Verified"]:
+            raise HTTPException(400, "لا يوجد حساب مطعم بانتظار تأكيد البريد بهذه البيانات")
+        code = send_code(cur, user, "VERIFY")
+    return with_dev_code({"email": user["Email"]}, code)
 
 
 @router.post("/verify-email")
@@ -208,15 +234,16 @@ def verify_email(body: EmailVerify):
 
 @router.post("/register/charity", status_code=201)
 def register_charity(body: CharitySignup):
+    phone = clean_phone(body.phone)
     with get_cursor() as cur:
-        check_unique(cur, body.email, body.phone)
+        check_unique(cur, body.email, phone)
         cur.execute("SELECT 1 FROM Charities WHERE License_Number = %s", (body.license_number,))
         if cur.fetchone():
             raise HTTPException(409, "رقم الترخيص مسجل مسبقاً")
         cur.execute(
             """INSERT INTO Users (Name, Email, Phone, Password_Hash, User_Type, Verification_Status)
                VALUES (%s, %s, %s, %s, 'CHARITY', 'PENDING')""",
-            (body.name, body.email, body.phone, hash_password(body.password)),
+            (body.name, body.email, phone, hash_password(body.password)),
         )
         user_id = cur.lastrowid
         cur.execute(
@@ -229,12 +256,13 @@ def register_charity(body: CharitySignup):
 
 @router.post("/register/individual", status_code=201)
 def register_individual(body: IndividualSignup):
+    phone = clean_phone(body.phone)
     with get_cursor() as cur:
-        check_unique(cur, body.email, body.phone)
+        check_unique(cur, body.email, phone)
         password_hash = hash_password(body.password) if body.password else None
         cur.execute(
             "INSERT INTO Users (Name, Email, Phone, Password_Hash, User_Type) VALUES (%s, %s, %s, %s, 'INDIVIDUAL')",
-            (body.name, body.email, body.phone, password_hash),
+            (body.name, body.email, phone, password_hash),
         )
         cur.execute("SELECT * FROM Users WHERE User_ID = %s", (cur.lastrowid,))
         user = cur.fetchone()
@@ -255,7 +283,7 @@ def login(body: Login):
         elif body.user_type == "INDIVIDUAL":
             cur.execute(
                 "SELECT * FROM Users WHERE (Phone = %s OR Email = %s) AND User_Type = 'INDIVIDUAL'",
-                (identifier, identifier),
+                (clean_phone(identifier), identifier),
             )
         elif body.user_type == "RESTAURANT":
             # Figure 5.4 says "username / corporate email": the CR number works as the username
@@ -268,8 +296,13 @@ def login(body: Login):
             cur.execute("SELECT * FROM Users WHERE Email = %s AND User_Type = 'ADMIN'", (identifier,))
         user = cur.fetchone()
 
+    if user is not None and user["Password_Hash"] is None:
+        raise HTTPException(400, "هذا الحساب يدخل برمز التحقق، اترك كلمة المرور فارغة")
     if user is None or not check_password(body.password, user["Password_Hash"]):
         raise HTTPException(401, "بيانات الدخول غير صحيحة")
+    if user["User_Type"] == "RESTAURANT" and not user["Email_Verified"]:
+        # the app sends the restaurant back to the email-code screen on this code
+        raise HTTPException(403, "ACCOUNT_EMAIL_UNVERIFIED")
     check_can_login(user)
     return login_response(user)
 
@@ -277,7 +310,7 @@ def login(body: Login):
 @router.post("/otp/request")
 def otp_request(body: OtpRequest):
     with get_cursor() as cur:
-        cur.execute("SELECT * FROM Users WHERE Phone = %s AND User_Type = 'INDIVIDUAL'", (body.phone.strip(),))
+        cur.execute("SELECT * FROM Users WHERE Phone = %s AND User_Type = 'INDIVIDUAL'", (clean_phone(body.phone),))
         user = cur.fetchone()
         if user is None:
             raise HTTPException(404, "لا يوجد حساب بهذا الرقم، أنشئ حساباً أولاً")
@@ -288,7 +321,7 @@ def otp_request(body: OtpRequest):
 @router.post("/otp/verify")
 def otp_verify(body: OtpVerify):
     with get_cursor() as cur:
-        cur.execute("SELECT * FROM Users WHERE Phone = %s AND User_Type = 'INDIVIDUAL'", (body.phone.strip(),))
+        cur.execute("SELECT * FROM Users WHERE Phone = %s AND User_Type = 'INDIVIDUAL'", (clean_phone(body.phone),))
         user = cur.fetchone()
         if user is None:
             raise HTTPException(400, "الرمز غير صحيح")

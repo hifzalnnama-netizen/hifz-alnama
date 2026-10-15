@@ -116,7 +116,11 @@ def analytics(admin=Depends(require("ADMIN"))):
         expire_old_meals(cur)
         totals = meal_totals(cur)
 
-        cur.execute("SELECT COUNT(*) AS n FROM Users WHERE Verification_Status = 'PENDING'")
+        # same rule as the queue: restaurants count once their email is confirmed
+        cur.execute(
+            """SELECT COUNT(*) AS n FROM Users
+               WHERE Verification_Status = 'PENDING' AND (User_Type = 'CHARITY' OR Email_Verified)"""
+        )
         pending_verifications = cur.fetchone()["n"]
 
         cur.execute(

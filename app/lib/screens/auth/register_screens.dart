@@ -109,7 +109,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 decoration: const InputDecoration(hintText: 'أدخل البريد الإلكتروني'),
                 validator: (v) {
                   if (!isRestaurant) return optionalEmail(v);
-                  return (v == null || !v.contains('@')) ? 'البريد الإلكتروني غير صحيح' : null;
+                  return (v == null || !looksLikeEmail(v)) ? 'البريد الإلكتروني غير صحيح' : null;
                 },
               ),
               const SizedBox(height: 12),

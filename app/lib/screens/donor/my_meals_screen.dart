@@ -17,6 +17,7 @@ class MyMealsScreen extends StatefulWidget {
 class _MyMealsScreenState extends State<MyMealsScreen> {
   List meals = [];
   bool loading = true;
+  bool offline = false;
   bool history = false; // false = active meals, true = delivered and expired ones
 
   List get shown {
@@ -35,11 +36,37 @@ class _MyMealsScreenState extends State<MyMealsScreen> {
   Future<void> load() async {
     try {
       final res = await Api.instance.get('/meals/mine');
-      if (mounted) setState(() => meals = res);
+      if (!mounted) return;
+      setState(() {
+        meals = res;
+        offline = false;
+      });
     } catch (e) {
+      if (mounted) setState(() => offline = true);
       if (mounted) showMessage(context, e, error: true);
     } finally {
       if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> withdraw(Map meal) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('سحب التبرع'),
+        content: Text('سيختفي "${meal['Title']}" من قوائم الجمعيات. هل تريد سحبه؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('تراجع')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('سحب')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await Api.instance.delete('/meals/${meal['Meal_ID']}');
+      load();
+    } catch (e) {
+      if (mounted) showMessage(context, e, error: true);
     }
   }
 
@@ -78,12 +105,16 @@ class _MyMealsScreenState extends State<MyMealsScreen> {
                     onRefresh: load,
                     child: shown.isEmpty
                         ? EmptyState(
-                            icon: Icons.no_food_outlined,
-                            text: history ? 'لا توجد تبرعات سابقة' : 'لم تضف أي تبرع بعد.\nاضغط على "إضافة تبرع جديد" للبدء.')
+                            icon: offline ? Icons.cloud_off : Icons.no_food_outlined,
+                            text: offline
+                                ? 'تعذّر تحميل التبرعات، اسحب للتحديث'
+                                : history
+                                    ? 'لا توجد تبرعات سابقة'
+                                    : 'لم تضف أي تبرع بعد.\nاضغط على "إضافة تبرع جديد" للبدء.')
                         : ListView.builder(
                             padding: const EdgeInsets.fromLTRB(14, 14, 14, 90),
                             itemCount: shown.length,
-                            itemBuilder: (_, i) => _MealCard(meal: shown[i]),
+                            itemBuilder: (_, i) => _MealCard(meal: shown[i], onWithdraw: () => withdraw(shown[i])),
                           ),
                   ),
           ),
@@ -95,7 +126,8 @@ class _MyMealsScreenState extends State<MyMealsScreen> {
 
 class _MealCard extends StatelessWidget {
   final Map meal;
-  const _MealCard({required this.meal});
+  final VoidCallback onWithdraw;
+  const _MealCard({required this.meal, required this.onWithdraw});
 
   @override
   Widget build(BuildContext context) {
@@ -126,8 +158,13 @@ class _MealCard extends StatelessWidget {
                   Text('الكمية: ${meal['Quantity_KG']} كجم'),
                   Text('الصنف: ${categoryName(meal['AI_Category'])}'),
                   Text('الانتهاء: ${formatTime(meal['Expiry_Time'])}'),
-                  if (status == 'AVAILABLE')
+                  if (status == 'AVAILABLE') ...[
                     Text(timeLeft(meal['Expiry_Time']), style: const TextStyle(color: AppColors.olive, fontSize: 12)),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: CardButton(label: 'سحب التبرع', outlined: true, onPressed: onWithdraw),
+                    ),
+                  ],
                   if (description.isNotEmpty) Text(description, style: const TextStyle(color: Colors.black54, fontSize: 13)),
                   if (meal['Requester_Name'] != null) ...[
                     const Divider(),

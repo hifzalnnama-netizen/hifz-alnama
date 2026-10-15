@@ -166,7 +166,9 @@ class _UsersScreenState extends State<UsersScreen> {
               ? const Center(child: CircularProgressIndicator.adaptive())
               : RefreshIndicator(
                   onRefresh: load,
-                  child: ListView.builder(
+                  child: users.isEmpty
+                      ? const EmptyState(icon: Icons.people_outline, text: 'لا يوجد مستخدمون')
+                      : ListView.builder(
                     itemCount: users.length,
                     itemBuilder: (_, i) {
                       final u = users[i];

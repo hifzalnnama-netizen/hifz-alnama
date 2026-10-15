@@ -99,7 +99,10 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
                 ),
             ],
           ),
-          actions: [TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('إرسال'))],
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('لاحقاً')),
+            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('إرسال')),
+          ],
         ),
       ),
     );
@@ -116,9 +119,13 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
     Navigator.push(context, MaterialPageRoute(builder: (_) => RouteScreen(orderId: orderId)));
   }
 
+  // a reserved meal whose time ran out before pick-up
+  bool expired(Map order) =>
+      order['Logistics_Status'] != 'DELIVERED' && DateTime.parse(order['Expiry_Time']).isBefore(DateTime.now());
+
   @override
   Widget build(BuildContext context) {
-    final hasOpenOrders = orders.any((o) => o['Logistics_Status'] != 'DELIVERED');
+    final hasOpenOrders = orders.any((o) => o['Logistics_Status'] != 'DELIVERED' && !expired(o));
     return Scaffold(
       floatingActionButton: isCharity && hasOpenOrders
           ? FloatingActionButton.extended(
@@ -166,7 +173,9 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
                       Row(
                         children: [
                           Expanded(child: Text(order['Title'], style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
-                          StatusChip(text: orderStatusNames[status] ?? status, status: status),
+                          expired(order)
+                              ? const StatusChip(text: 'انتهت صلاحيتها', status: 'EXPIRED')
+                              : StatusChip(text: orderStatusNames[status] ?? status, status: status),
                         ],
                       ),
                       const SizedBox(height: 4),
@@ -175,9 +184,7 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
                       if (order['Donor_Phone'] != null) Text('الجوال: ${order['Donor_Phone']}'),
                       if (order['Assigned_Driver'] != null) Text('المندوب: ${order['Assigned_Driver']}'),
                       Text('تاريخ الطلب: ${formatDate(order['Order_Date'])}', style: const TextStyle(color: Colors.black54, fontSize: 13)),
-                      // '★' * 3 gives ★★★
-                      if (order['Rating_Score'] != null)
-                        Text('تقييمك: ${'★' * (order['Rating_Score'] as int)}', style: const TextStyle(color: AppColors.orange)),
+                      if (order['Rating_Score'] != null) Row(children: [const Text('تقييمك: '), Stars(order['Rating_Score'] as num)]),
                     ],
                   ),
                 ),

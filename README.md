@@ -112,7 +112,7 @@ Map tiles come from OpenStreetMap, so the app needs no Maps key to show maps.
 backend/app/
   main.py              API gateway: one FastAPI app, one router per service
   routers/auth.py      Auth & authorization (register, login, OTP, OAuth, reset)
-  routers/meals.py     Meal listing & lifecycle (scan, commit, nearby, atomic reserve)
+  routers/meals.py     Meal listing & lifecycle (scan, commit, nearby, atomic reserve, withdraw)
   routers/orders.py    Routes, driver, delivery status, cancel, rating
   routers/notifications.py
   routers/admin.py     Verification queue, users, impact analytics

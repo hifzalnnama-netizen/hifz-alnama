@@ -20,9 +20,10 @@ def test_tc1_restaurant_signup_is_pending(client, admin_token):
     assert r.status_code == 201
     assert r.json()["verification_status"] == "PENDING"
 
+    # until the corporate email is confirmed, the login screen sends the restaurant back to the code step
     login = client.post("/api/v1/auth/login", json={"user_type": "RESTAURANT", "identifier": email, "password": PASSWORD})
     assert login.status_code == 403
-    assert login.json()["detail"] == "ACCOUNT_PENDING"
+    assert login.json()["detail"] == "ACCOUNT_EMAIL_UNVERIFIED"
 
     # the admin sees the request only after the corporate email is confirmed
     def pending_emails():
@@ -31,8 +32,15 @@ def test_tc1_restaurant_signup_is_pending(client, admin_token):
 
     assert email not in pending_emails()
     assert client.post("/api/v1/auth/verify-email", json={"email": email, "code": "000000"}).status_code == 400
-    assert client.post("/api/v1/auth/verify-email", json={"email": email, "code": r.json()["dev_code"]}).status_code == 200
+    # a lost code can be sent again
+    again = client.post("/api/v1/auth/verify-email/resend", json={"identifier": email}).json()
+    assert client.post("/api/v1/auth/verify-email", json={"email": email, "code": again["dev_code"]}).status_code == 200
     assert email in pending_emails()
+
+    # confirmed email, still waiting for the admin
+    login = client.post("/api/v1/auth/login", json={"user_type": "RESTAURANT", "identifier": email, "password": PASSWORD})
+    assert login.status_code == 403
+    assert login.json()["detail"] == "ACCOUNT_PENDING"
 
 
 def test_tc1_personal_email_is_refused(client):
@@ -224,6 +232,22 @@ def test_otp_wrong_code_and_password_reset(client):
     assert login.status_code == 200
 
 
+def test_donor_can_withdraw_an_available_meal(client, make_restaurant, make_charity, make_meal):
+    restaurant, charity = make_restaurant(), make_charity()
+    free, taken = make_meal(restaurant), make_meal(restaurant)
+    client.post(f"/api/v1/meals/{taken}/reserve", headers=auth(charity))
+    assert client.delete(f"/api/v1/meals/{free}", headers=auth(restaurant)).status_code == 200
+    assert client.delete(f"/api/v1/meals/{taken}", headers=auth(restaurant)).status_code == 409
+    assert client.get(f"/api/v1/meals/{free}", headers=auth(restaurant)).status_code == 404
+
+
+def test_phone_is_the_same_account_with_or_without_966(client):
+    phone = "05" + unique_digits(8)
+    client.post("/api/v1/auth/register/individual", json={"name": "فرد", "phone": "+966" + phone[1:]})
+    assert client.post("/api/v1/auth/otp/request", json={"phone": phone}).status_code == 200
+    assert client.post("/api/v1/auth/register/individual", json={"name": "فرد", "phone": phone}).status_code == 409
+
+
 def test_individual_request_limit_and_cancel(client, make_restaurant, make_individual, make_meal):
     restaurant, person = make_restaurant(), make_individual()
     meals = [make_meal(restaurant) for _ in range(3)]
@@ -257,6 +281,7 @@ def test_restaurant_can_sign_in_with_cr_number(client, admin_token):
     r = client.post("/api/v1/auth/register/restaurant", json={
         "name": "مطعم", "email": f"cr{cr}@restaurant.sa", "password": PASSWORD, "commercial_register": cr,
     })
+    client.post("/api/v1/auth/verify-email", json={"email": f"cr{cr}@restaurant.sa", "code": r.json()["dev_code"]})
     client.post(f"/api/v1/admin/verifications/{r.json()['id']}/approve", headers=auth(admin_token))
     login = client.post("/api/v1/auth/login", json={"user_type": "RESTAURANT", "identifier": cr, "password": PASSWORD})
     assert login.status_code == 200

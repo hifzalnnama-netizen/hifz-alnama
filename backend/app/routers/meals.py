@@ -210,6 +210,19 @@ def meal_detail(meal_id: int, user=Depends(current_user)):
     return utc_row(meal)
 
 
+@router.delete("/{meal_id}")
+def withdraw(meal_id: int, user=Depends(require(*DONORS))):
+    """The donor takes a meal back while it is still AVAILABLE (wrong data, or the food is gone)."""
+    with get_cursor() as cur:
+        affected = cur.execute(
+            "DELETE FROM Meals WHERE Meal_ID = %s AND Owner_User_ID = %s AND Status = 'AVAILABLE'",
+            (meal_id, user["User_ID"]),
+        )
+    if affected == 0:
+        raise HTTPException(409, "لا يمكن سحب الوجبة بعد حجزها")
+    return {}
+
+
 @router.post("/{meal_id}/reserve", status_code=201)
 def reserve(meal_id: int, user=Depends(require(*RECEIVERS))):
     """Two users can press reserve at the same moment (FR-7, TC-3). MySQL locks the row during the UPDATE

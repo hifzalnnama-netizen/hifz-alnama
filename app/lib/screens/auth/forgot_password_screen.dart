@@ -102,6 +102,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 ConfirmPasswordField(controller: confirm, password: newPassword),
                 const SizedBox(height: 18),
                 LoadingButton(label: 'تغيير كلمة المرور', loading: loading, onPressed: reset),
+                Center(
+                  child: TextButton(
+                    // the server never says whether the account exists, so let the user try another identifier
+                    onPressed: loading ? null : () => setState(() => codeSent = false),
+                    child: const Text('تغيير البيانات أو إعادة الإرسال', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ),
               ],
             ],
           ),

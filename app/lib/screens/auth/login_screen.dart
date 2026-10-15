@@ -83,11 +83,24 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       if (e.detail == 'ACCOUNT_PENDING') {
         Navigator.push(context, MaterialPageRoute(builder: (_) => const PendingScreen()));
+      } else if (e.detail == 'ACCOUNT_EMAIL_UNVERIFIED') {
+        await resendEmailCode();
       } else {
         showMessage(context, e, error: true);
       }
     } finally {
       if (mounted) setState(() => loading = false);
+    }
+  }
+
+  // a new code for the corporate email, then the same code screen as after sign-up
+  Future<void> resendEmailCode() async {
+    try {
+      final res = await Api.instance.post('/auth/verify-email/resend', {'identifier': identifier.text.trim()});
+      if (!mounted) return;
+      Navigator.push(context, MaterialPageRoute(builder: (_) => OtpScreen(email: res['email'], devCode: res['dev_code'])));
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e, error: true);
     }
   }
 
