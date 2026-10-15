@@ -175,6 +175,7 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
                       if (order['Donor_Phone'] != null) Text('الجوال: ${order['Donor_Phone']}'),
                       if (order['Assigned_Driver'] != null) Text('المندوب: ${order['Assigned_Driver']}'),
                       Text('تاريخ الطلب: ${formatDate(order['Order_Date'])}', style: const TextStyle(color: Colors.black54, fontSize: 13)),
+                      // '★' * 3 gives ★★★
                       if (order['Rating_Score'] != null)
                         Text('تقييمك: ${'★' * (order['Rating_Score'] as int)}', style: const TextStyle(color: AppColors.orange)),
                     ],

@@ -30,8 +30,11 @@ app = FastAPI(title="Hifz Al-Na'ma API", version="1.0.0", lifespan=lifespan)
 # the Flutter web build runs on another port, so the browser needs CORS
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
-for r in (auth, meals, orders, notifications, admin):
-    app.include_router(r.router, prefix="/api/v1")
+app.include_router(auth.router, prefix="/api/v1")
+app.include_router(meals.router, prefix="/api/v1")
+app.include_router(orders.router, prefix="/api/v1")
+app.include_router(notifications.router, prefix="/api/v1")
+app.include_router(admin.router, prefix="/api/v1")
 
 os.makedirs(config.UPLOAD_DIR, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=config.UPLOAD_DIR), name="uploads")

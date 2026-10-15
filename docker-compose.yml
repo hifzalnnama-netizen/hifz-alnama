@@ -1,5 +1,4 @@
-# Starts MySQL + the API with one command:  docker compose up --build
-# Settings can be changed in a .env file next to this one (copy .env.example).
+
 services:
   db:
     image: mysql:8.4

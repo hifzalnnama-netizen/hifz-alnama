@@ -52,6 +52,7 @@ class Api {
   }
 
   Future<void> saveServer(String url) async {
+    // drop trailing slashes, because paths are joined as '$baseUrl/api/v1...'
     baseUrl = url.trim().replaceAll(RegExp(r'/+$'), '');
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('server', baseUrl);
@@ -89,7 +90,8 @@ class Api {
 
     http.Response response;
     try {
-      response = await http.Response.fromStream(await request.send().timeout(const Duration(seconds: 30)));
+      final streamed = await request.send().timeout(const Duration(seconds: 30));
+      response = await http.Response.fromStream(streamed);
     } on TimeoutException {
       throw ApiException(0, 'انتهت مهلة الاتصال بالخادم');
     } catch (_) {

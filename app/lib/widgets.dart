@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'theme.dart';
 
-/// Hand with a heart and a leaf, like the logo in the mock-ups (hand, heart and leaves).
+/// Hand with a heart and a leaf, like the logo in the mock-ups.
 class AppLogo extends StatelessWidget {
   final double size;
   const AppLogo({super.key, this.size = 72});
@@ -183,6 +183,7 @@ class BottomLink extends StatelessWidget {
   }
 }
 
+// message is a String or an exception (its toString is the Arabic text)
 void showMessage(BuildContext context, Object message, {bool error = false}) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
     content: Text(message.toString()),
@@ -279,6 +280,7 @@ class DevCodeBox extends StatelessWidget {
 String? requiredField(String? v) => (v == null || v.trim().isEmpty) ? 'هذا الحقل مطلوب' : null;
 
 String? phoneField(String? v) {
+  // optional + then 9 to 15 digits, e.g. 0501234567 or +966501234567
   if (v == null || !RegExp(r'^\+?[0-9]{9,15}$').hasMatch(v.trim())) return 'رقم الجوال غير صحيح';
   return null;
 }
@@ -358,16 +360,16 @@ class EmptyState extends StatelessWidget {
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
+/// 12/05/2026
+String formatDay(DateTime t) => '${_two(t.day)}/${_two(t.month)}/${t.year}';
+
 /// 12/05/2026  14:30
 String formatDateTime(DateTime t) => '${_two(t.day)}/${_two(t.month)}/${t.year}  ${_two(t.hour)}:${_two(t.minute)}';
 
-/// 12/05/2026
-String formatDate(String? iso) {
-  if (iso == null) return '';
-  final t = DateTime.parse(iso).toLocal();
-  return '${_two(t.day)}/${_two(t.month)}/${t.year}';
-}
+/// 12/05/2026, from the ISO text the server sends
+String formatDate(String? iso) => iso == null ? '' : formatDay(DateTime.parse(iso).toLocal());
 
+/// 12/05/2026  14:30, from the ISO text the server sends
 String formatTime(String? iso) => iso == null ? '' : formatDateTime(DateTime.parse(iso).toLocal());
 
 String timeLeft(String? iso) {

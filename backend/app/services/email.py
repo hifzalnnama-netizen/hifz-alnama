@@ -27,7 +27,7 @@ def send(to, subject, body):
     msg["Subject"] = subject
     msg.set_content(body)
     try:
-        if config.SMTP_PORT == 465:
+        if config.SMTP_PORT == 465:  # port 465 is SSL from the start; other ports (587) upgrade with STARTTLS
             with smtplib.SMTP_SSL(config.SMTP_HOST, 465, context=ssl.create_default_context(), timeout=15) as smtp:
                 smtp.login(config.SMTP_USER, config.SMTP_PASS)
                 smtp.send_message(msg)

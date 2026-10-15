@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app import config
-from app.db import get_cursor, out, out_all, to_utc_naive, utc_now
+from app.db import get_cursor, utc_row, utc_rows, to_utc_naive, utc_now
 from app.security import DONORS, RECEIVERS, charity_location, current_user, require
 from app.services import ai, maps
 from app.services.notify import notify
@@ -42,12 +42,10 @@ class MealCommit(BaseModel):
 
 def expire_old_meals(cur):
     """Meals past their expiry time are hidden from everyone (AVAILABLE -> EXPIRED)."""
-    # plain read first, so usually nothing is locked; then update by id like reserve() does
+    # read the ids first, so the UPDATE locks only those rows and not every AVAILABLE meal
     cur.execute("SELECT Meal_ID FROM Meals WHERE Status = 'AVAILABLE' AND Expiry_Time <= UTC_TIMESTAMP()")
-    ids = [row["Meal_ID"] for row in cur.fetchall()]
-    if ids:
-        marks = ", ".join(["%s"] * len(ids))
-        cur.execute(f"UPDATE Meals SET Status = 'EXPIRED' WHERE Status = 'AVAILABLE' AND Meal_ID IN ({marks})", ids)
+    for row in cur.fetchall():
+        cur.execute("UPDATE Meals SET Status = 'EXPIRED' WHERE Status = 'AVAILABLE' AND Meal_ID = %s", (row["Meal_ID"],))
 
 
 def remove_old_uploads(cur):
@@ -63,9 +61,9 @@ def remove_old_uploads(cur):
 
 @router.post("/scan")
 def scan(body: ScanRequest, user=Depends(require(*DONORS))):
-    data = body.image_base64.split(",")[-1]  # accepts "data:image/jpeg;base64,..." too
+    encoded = body.image_base64.split(",")[-1]  # accepts "data:image/jpeg;base64,..." too
     try:
-        image = base64.b64decode(data, validate=True)
+        image = base64.b64decode(encoded, validate=True)
     except (binascii.Error, ValueError):
         raise HTTPException(400, "الصورة غير صالحة")
     if len(image) > MAX_IMAGE_BYTES:
@@ -74,10 +72,10 @@ def scan(body: ScanRequest, user=Depends(require(*DONORS))):
     if mime is None:
         raise HTTPException(400, "الصورة يجب أن تكون JPEG أو PNG أو WEBP")
 
-    os.makedirs(config.UPLOAD_DIR, exist_ok=True)
     with get_cursor() as cur:
         remove_old_uploads(cur)
-    filename = f"{uuid.uuid4().hex}.{mime.split('/')[1]}"
+    extension = mime.split("/")[1]  # "image/jpeg" -> "jpeg"
+    filename = uuid.uuid4().hex + "." + extension
     with open(os.path.join(config.UPLOAD_DIR, filename), "wb") as f:
         f.write(image)
 
@@ -113,6 +111,7 @@ def commit(body: MealCommit, user=Depends(require(*DONORS))):
         meal_id = cur.lastrowid
 
         # tell approved charities whose coverage circle contains this meal
+        # (MySQL POINT takes lng first, and ST_Distance_Sphere returns meters, so km * 1000)
         cur.execute(
             """SELECT c.User_ID FROM Charities c JOIN Users u ON u.User_ID = c.User_ID
                WHERE u.Verification_Status = 'APPROVED' AND u.Is_Active AND c.Location_Lat IS NOT NULL
@@ -142,12 +141,17 @@ def nearby(
         if user["User_Type"] == "CHARITY":
             cur.execute("SELECT * FROM Charities WHERE User_ID = %s", (user["User_ID"],))
             charity = cur.fetchone()
-            lat = lat if lat is not None else charity["Location_Lat"]
-            lng = lng if lng is not None else charity["Location_Lng"]
-            radius_km = radius_km or charity["Coverage_Radius_KM"]
+            # the app may send the charity's current position; otherwise search around its base
+            if lat is None:
+                lat = charity["Location_Lat"]
+            if lng is None:
+                lng = charity["Location_Lng"]
+            if not radius_km:
+                radius_km = charity["Coverage_Radius_KM"]
         if lat is None or lng is None:
             raise HTTPException(400, "الموقع مطلوب")
-        radius_km = radius_km or 10
+        if not radius_km:
+            radius_km = 10  # no radius from the app or the charity row: 10 km around the phone
 
         sql = """SELECT m.*, u.Name AS Donor_Name, u.User_Type AS Donor_Type,
                         ST_Distance_Sphere(POINT(m.Location_Lng, m.Location_Lat), POINT(%s, %s)) / 1000 AS Distance_KM
@@ -160,11 +164,12 @@ def nearby(
         if min_qty:
             sql += " AND m.Quantity_KG >= %s"
             params.append(min_qty)
+        # Distance_KM is computed in the SELECT, so MySQL only lets us filter on it with HAVING, not WHERE
         sql += " HAVING Distance_KM <= %s ORDER BY Distance_KM LIMIT 100"
         params.append(radius_km)
 
         cur.execute(sql, params)
-        meals = out_all(cur.fetchall())
+        meals = utc_rows(cur.fetchall())
 
     for m in meals:
         m["Distance_KM"] = round(m["Distance_KM"], 2)
@@ -184,7 +189,7 @@ def my_meals(user=Depends(require(*DONORS))):
                ORDER BY m.Created_At DESC""",
             (user["User_ID"],),
         )
-        return out_all(cur.fetchall())
+        return utc_rows(cur.fetchall())
 
 
 @router.get("/{meal_id}")
@@ -202,13 +207,13 @@ def meal_detail(meal_id: int, user=Depends(current_user)):
         meal = cur.fetchone()
     if meal is None:
         raise HTTPException(404, "الوجبة غير موجودة")
-    return out(meal)
+    return utc_row(meal)
 
 
 @router.post("/{meal_id}/reserve", status_code=201)
 def reserve(meal_id: int, user=Depends(require(*RECEIVERS))):
-    """Atomic reservation (FR-7, TC-3): the UPDATE matches only while Status='AVAILABLE' and MySQL
-    locks the row, so of two concurrent callers exactly one gets affected_rows = 1."""
+    """Two users can press reserve at the same moment (FR-7, TC-3). MySQL locks the row during the UPDATE
+    and it only matches while Status='AVAILABLE', so one caller changes the row and the other gets 0 rows and a 409."""
     with get_cursor() as cur:
         if user["User_Type"] == "INDIVIDUAL":
             # requests whose meal has expired without a hand-over do not count

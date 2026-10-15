@@ -5,7 +5,7 @@ import '../../constants.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 
-/// FR-12: approve or reject restaurants and charities (manual check, §1.5).
+/// FR-12: the admin checks restaurants and charities by hand, then approves or rejects them.
 class VerificationsScreen extends StatefulWidget {
   const VerificationsScreen({super.key});
 
@@ -36,7 +36,8 @@ class _VerificationsScreenState extends State<VerificationsScreen> {
 
   Future<void> decide(Map user, bool approve) async {
     try {
-      await Api.instance.post('/admin/verifications/${user['User_ID']}/${approve ? 'approve' : 'reject'}');
+      final action = approve ? 'approve' : 'reject';
+      await Api.instance.post('/admin/verifications/${user['User_ID']}/$action');
       if (mounted) showMessage(context, approve ? 'تم توثيق ${user['Name']}' : 'تم رفض ${user['Name']}');
       load();
     } catch (e) {
@@ -169,9 +170,11 @@ class _UsersScreenState extends State<UsersScreen> {
                     itemCount: users.length,
                     itemBuilder: (_, i) {
                       final u = users[i];
+                      // MySQL sends booleans as 1/0
                       final active = u['Is_Active'] == 1 || u['Is_Active'] == true;
                       return SwitchListTile.adaptive(
                         value: active,
+                        // admin accounts stay active, so the admin can never lock itself out
                         onChanged: u['User_Type'] == 'ADMIN' ? null : (v) => setActive(u, v),
                         title: Text(u['Name']),
                         subtitle: Text('${userTypeNames[u['User_Type']]} • ${verificationNames[u['Verification_Status']]}\n'

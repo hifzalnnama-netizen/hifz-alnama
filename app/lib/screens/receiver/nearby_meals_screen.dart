@@ -52,6 +52,7 @@ class _NearbyMealsScreenState extends State<NearbyMealsScreen> {
       setState(() {
         meals = res['meals'];
         center = toLatLng(res['center']['lat'], res['center']['lng']);
+        // first load only: keep the radius the server chose (the charity's coverage area, otherwise 10 km)
         radius ??= (res['radius_km'] as num).toDouble();
       });
     } catch (e) {
@@ -91,11 +92,15 @@ class _NearbyMealsScreenState extends State<NearbyMealsScreen> {
     // fresh copy from the server: current status and the donor's rating
     Map meal = listRow;
     try {
-      meal = {...listRow, ...await Api.instance.get('/meals/${listRow['Meal_ID']}')};
+      final fresh = await Api.instance.get('/meals/${listRow['Meal_ID']}');
+      // keep the list fields (distance etc.) and put the fresh server fields on top
+      meal = Map.from(listRow);
+      meal.addAll(fresh);
     } catch (_) {
       // the list row is enough to show the sheet
     }
     if (!mounted) return;
+    final description = (meal['Description'] ?? '').toString();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -119,9 +124,9 @@ class _NearbyMealsScreenState extends State<NearbyMealsScreen> {
               if (meal['Donor_Rating'] != null && meal['Donor_Rating'] > 0)
                 Text('تقييم المطعم: ${(meal['Donor_Rating'] as num).toStringAsFixed(1)} ★', style: const TextStyle(color: AppColors.orange)),
               Text('المسافة: ${meal['Distance_KM']} كم'),
-              if ((meal['Description'] ?? '').toString().isNotEmpty) ...[
+              if (description.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Text(meal['Description'], style: const TextStyle(color: Colors.black87)),
+                Text(description, style: const TextStyle(color: Colors.black87)),
               ],
               const SizedBox(height: 20),
               ElevatedButton(onPressed: () => reserve(sheetContext, meal), child: Text(isCharity ? 'حجز الوجبة' : 'طلب الوجبة')),
@@ -134,27 +139,24 @@ class _NearbyMealsScreenState extends State<NearbyMealsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        _filters(),
-        Expanded(
-          child: loading
-              ? const Center(child: CircularProgressIndicator.adaptive())
-              : showMap
-                  ? _map()
-                  : RefreshIndicator(
-                      onRefresh: load,
-                      child: meals.isEmpty
-                          ? const EmptyState(icon: Icons.search_off, text: 'لا توجد تبرعات متاحة قريبة الآن')
-                          : ListView.builder(
-                              padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
-                              itemCount: meals.length,
-                              itemBuilder: (_, i) => _card(meals[i]),
-                            ),
-                    ),
-        ),
-      ],
-    );
+    Widget content;
+    if (loading) {
+      content = const Center(child: CircularProgressIndicator.adaptive());
+    } else if (showMap) {
+      content = _map();
+    } else {
+      content = RefreshIndicator(
+        onRefresh: load,
+        child: meals.isEmpty
+            ? const EmptyState(icon: Icons.search_off, text: 'لا توجد تبرعات متاحة قريبة الآن')
+            : ListView.builder(
+                padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+                itemCount: meals.length,
+                itemBuilder: (_, i) => _card(meals[i]),
+              ),
+      );
+    }
+    return Column(children: [_filters(), Expanded(child: content)]);
   }
 
   // same layout as "Available Donations" in docs/report_extracted/figures/pres_sample_input_screens.jpg
@@ -219,6 +221,13 @@ class _NearbyMealsScreenState extends State<NearbyMealsScreen> {
   }
 
   Widget _filters() {
+    // the server picks the radius on the first load (a charity's own coverage area), and that
+    // number is often not one of the fixed choices, so it is shown as its own first option
+    final radiusChoices = <double?, String>{};
+    if (radius != null && ![5.0, 10.0, 25.0, 50.0].contains(radius)) {
+      radiusChoices[radius] = 'ضمن ${radius!.round()} كم';
+    }
+    radiusChoices.addAll({5.0: 'ضمن 5 كم', 10.0: 'ضمن 10 كم', 25.0: 'ضمن 25 كم', 50.0: 'ضمن 50 كم'});
     return Row(
       children: [
         Expanded(
@@ -239,13 +248,7 @@ class _NearbyMealsScreenState extends State<NearbyMealsScreen> {
                 ),
                 _dropdown<double?>(
                   value: radius,
-                  items: {
-                    if (radius != null && ![5.0, 10.0, 25.0, 50.0].contains(radius)) radius: 'ضمن ${radius!.round()} كم',
-                    5.0: 'ضمن 5 كم',
-                    10.0: 'ضمن 10 كم',
-                    25.0: 'ضمن 25 كم',
-                    50.0: 'ضمن 50 كم',
-                  },
+                  items: radiusChoices,
                   onChanged: (v) => radius = v,
                 ),
               ],
@@ -261,15 +264,17 @@ class _NearbyMealsScreenState extends State<NearbyMealsScreen> {
     );
   }
 
+  // one small dropdown for each filter; T is the type of the chosen value (String? or double?)
   Widget _dropdown<T>({required T value, required Map<T, String> items, required void Function(T) onChanged}) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: DropdownButton<T>(
+        // DropdownButton throws if the value is not one of the items
         value: items.containsKey(value) ? value : null,
         underline: const SizedBox(),
         items: [for (final e in items.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
         onChanged: (v) {
-          onChanged(v as T);
+          onChanged(v as T); // DropdownButton gives T?, our T is already nullable
           load();
         },
       ),

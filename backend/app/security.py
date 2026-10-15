@@ -30,6 +30,7 @@ def create_token(user):
     return jwt.encode(payload, config.JWT_SECRET, algorithm="HS256")
 
 
+# off, so a missing token gets our Arabic message below instead of FastAPI's English one
 bearer = HTTPBearer(auto_error=False)
 
 # who may publish meals and who may request them
@@ -53,15 +54,21 @@ def current_user(creds: HTTPAuthorizationCredentials = Depends(bearer)):
     return user
 
 
+def check_can_login(user):
+    if not user["Is_Active"]:
+        raise HTTPException(403, "ACCOUNT_DISABLED")
+    if user["Verification_Status"] != "APPROVED":
+        # ACCOUNT_PENDING / ACCOUNT_REJECTED: the app opens the pending screen on this code
+        raise HTTPException(403, "ACCOUNT_" + user["Verification_Status"])
+
+
 def require(*roles):
     """Use as Depends(require("CHARITY")). Also blocks accounts not approved by the admin."""
 
     def check(user=Depends(current_user)):
         if user["User_Type"] not in roles:
             raise HTTPException(403, "هذه العملية غير متاحة لنوع حسابك")
-        if user["Verification_Status"] != "APPROVED":
-            # ACCOUNT_PENDING / ACCOUNT_REJECTED: the app opens the pending screen on this code
-            raise HTTPException(403, "ACCOUNT_" + user["Verification_Status"])
+        check_can_login(user)
         return user
 
     return check

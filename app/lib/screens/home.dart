@@ -26,7 +26,7 @@ void openHome(BuildContext context, Map<String, dynamic> user) {
         TabItem('تبرعاتي', Icons.restaurant_menu, MyMealsScreen()),
         TabItem('طلباتي', Icons.shopping_bag_outlined, MyOrdersScreen()),
       ]),
-    _ => const AdminShell(),
+    _ => const AdminShell(), // ADMIN
   };
   Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => page), (_) => false);
 }
@@ -94,6 +94,7 @@ class _RoleShellState extends State<RoleShell> {
 
   @override
   Widget build(BuildContext context) {
+    // notifications is always the second tab from the end (profile is last)
     final notificationsTab = tabs.length - 2;
     return Scaffold(
       appBar: AppBar(title: Text(tabs[index].label)),

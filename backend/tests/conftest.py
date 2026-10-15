@@ -1,20 +1,19 @@
 import os
 import uuid
+from datetime import datetime, timedelta, timezone
 
-# tests use their own database so demo data is never touched
 os.environ["DB_NAME"] = os.getenv("TEST_DB_NAME", "hifz_test")
 os.environ["SEED_DEMO"] = "false"
 os.environ["AI_MODE"] = "mock"
 os.environ["DEV_MODE"] = "true"
 os.environ["GOOGLE_MAPS_API_KEY"] = ""
-os.environ["SMTP_HOST"] = ""  # tests must never send real emails
+os.environ["SMTP_HOST"] = ""  
+import pytest  
+from fastapi.testclient import TestClient  
 
-import pytest  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
-
-from app import config, db  # noqa: E402
-from app.main import app  # noqa: E402
-from app.seed import ALBAHA  # noqa: E402
+from app import config, db  
+from app.main import app  
+from app.seed import ALBAHA  
 
 TABLES = ["Ratings", "Notifications", "Otp_Codes", "Orders", "Meals", "Auth_Providers", "Restaurants", "Charities", "Users"]
 PASSWORD = "Test@12345"
@@ -24,8 +23,9 @@ PASSWORD = "Test@12345"
 def client():
     db.wait_for_db()
     conn = db.connect()
+    # start from empty tables; the app creates them again on startup (apply_schema)
     with conn.cursor() as cur:
-        cur.execute("SET FOREIGN_KEY_CHECKS = 0")
+        cur.execute("SET FOREIGN_KEY_CHECKS = 0")  # so the tables can be dropped in any order
         for table in TABLES:
             cur.execute(f"DROP TABLE IF EXISTS {table}")
         cur.execute("SET FOREIGN_KEY_CHECKS = 1")
@@ -40,6 +40,7 @@ def auth(token):
 
 
 def unique_digits(n):
+    # n random digits, so every test gets a fresh phone / CR / license number
     return str(uuid.uuid4().int)[:n]
 
 
@@ -99,7 +100,6 @@ def make_individual(client):
 @pytest.fixture
 def make_meal(client):
     def make(token, title="وجبة اختبار", kg=4.0, lat=ALBAHA[0], lng=ALBAHA[1], hours=3, category="COOKED_MEALS"):
-        from datetime import datetime, timedelta, timezone
         expiry = (datetime.now(timezone.utc) + timedelta(hours=hours)).isoformat()
         r = client.post("/api/v1/meals/commit", headers=auth(token), json={
             "title": title, "description": "وصف اختبار", "category": category, "quantity_kg": kg, "expiry_time": expiry, "lat": lat, "lng": lng,

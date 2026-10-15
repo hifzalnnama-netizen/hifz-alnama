@@ -29,7 +29,8 @@ class _RouteScreenState extends State<RouteScreen> {
 
   Future<void> load() async {
     // start from the courier's position; charities fall back to their address, individuals to the city centre
-    final here = await currentLocation() ?? (Api.instance.user?['user_type'] == 'CHARITY' ? null : defaultCenter);
+    var here = await currentLocation();
+    if (here == null && Api.instance.user?['user_type'] != 'CHARITY') here = defaultCenter;
     final query = here == null ? null : {'lat': '${here.latitude}', 'lng': '${here.longitude}'};
     final path = widget.orderId == null ? '/orders/route' : '/orders/${widget.orderId}/route';
     try {
@@ -44,13 +45,17 @@ class _RouteScreenState extends State<RouteScreen> {
   static const maxWaypoints = 9;
 
   void openInGoogleMaps() {
-    final stops = (route!['stops'] as List).take(maxWaypoints).toList();
-    final points = (route!['polyline'] as List).map((p) => '${p[0]},${p[1]}').toList();
+    final polyline = route!['polyline'] as List;
+    final start = '${polyline.first[0]},${polyline.first[1]}';
+    final end = '${polyline.last[0]},${polyline.last[1]}';
+    // Google separates waypoints with |
+    final stops = (route!['stops'] as List).take(maxWaypoints);
+    final waypoints = stops.map((s) => '${s['lat']},${s['lng']}').join('|');
     final url = Uri.https('www.google.com', '/maps/dir/', {
       'api': '1',
-      'origin': points.first,
-      'destination': points.last,
-      'waypoints': stops.map((s) => '${s['lat']},${s['lng']}').join('|'),
+      'origin': start,
+      'destination': end,
+      'waypoints': waypoints,
       'travelmode': 'driving',
     });
     launchUrl(url, mode: LaunchMode.externalApplication);
@@ -58,13 +63,17 @@ class _RouteScreenState extends State<RouteScreen> {
 
   @override
   Widget build(BuildContext context) {
+    Widget body;
+    if (error != null) {
+      body = Center(child: Text(error!));
+    } else if (route == null) {
+      body = const Center(child: CircularProgressIndicator.adaptive());
+    } else {
+      body = _body();
+    }
     return Scaffold(
       appBar: AppBar(title: Text(widget.orderId == null ? 'مسار اليوم' : 'مسار التوصيل')),
-      body: error != null
-          ? Center(child: Text(error!))
-          : route == null
-              ? const Center(child: CircularProgressIndicator.adaptive())
-              : _body(),
+      body: body,
     );
   }
 

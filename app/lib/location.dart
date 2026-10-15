@@ -80,7 +80,7 @@ class _LocationPickerState extends State<LocationPicker> {
     if (!mounted) return;
     setState(() => locating = false);
     if (here == null) {
-      // nothing is reported, so the form keeps asking until the user taps the map
+      // onChanged is not called, so the form still has no location until the user taps the map
       if (!quiet) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('تعذّر تحديد موقعك، اختر الموقع بالضغط على الخريطة')),

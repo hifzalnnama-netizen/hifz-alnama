@@ -54,10 +54,11 @@ def wait_for_db(seconds=60):
 
 
 def apply_schema(conn):
-    path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "db", "schema.sql")
+    path = os.path.join(config.BACKEND_DIR, "db", "schema.sql")
     with open(path, encoding="utf-8") as f:
         sql = f.read()
-    # PyMySQL runs one statement per execute()
+    # PyMySQL runs one statement per execute(), so the file is split on ";".
+    # Comment lines are dropped first: a ";" inside a comment would break the split.
     lines = [line for line in sql.splitlines() if not line.strip().startswith("--")]
     with conn.cursor() as cur:
         for statement in "\n".join(lines).split(";"):
@@ -77,7 +78,7 @@ def to_utc_naive(value):
     return value.astimezone(timezone.utc).replace(tzinfo=None)
 
 
-def out(row):
+def utc_row(row):
     """Mark DB times as UTC so the app gets '...+00:00' and converts to local time."""
     if row is None:
         return None
@@ -89,5 +90,5 @@ def out(row):
     return clean
 
 
-def out_all(rows):
-    return [out(r) for r in rows]
+def utc_rows(rows):
+    return [utc_row(r) for r in rows]

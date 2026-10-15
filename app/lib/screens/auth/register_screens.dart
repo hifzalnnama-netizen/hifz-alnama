@@ -25,9 +25,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final email = TextEditingController();
   final password = TextEditingController();
   final confirm = TextEditingController();
-  final cr = TextEditingController();
+  final commercialRegister = TextEditingController();
   final license = TextEditingController();
-  final person = TextEditingController();
+  final authorizedPerson = TextEditingController();
   final phone = TextEditingController();
   late String role = widget.role;
   LatLng? location;
@@ -49,7 +49,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           'name': name.text.trim(),
           'email': email.text.trim(),
           'password': password.text,
-          'commercial_register': cr.text.trim(),
+          'commercial_register': commercialRegister.text.trim(),
           if (phone.text.trim().isNotEmpty) 'phone': phone.text.trim(),
           'lat': location!.latitude,
           'lng': location!.longitude,
@@ -60,21 +60,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
           context,
           MaterialPageRoute(builder: (_) => OtpScreen(email: email.text.trim(), devCode: res['dev_code'])),
         );
-        return;
       } else {
         await Api.instance.post('/auth/register/charity', {
           'name': name.text.trim(),
           if (email.text.trim().isNotEmpty) 'email': email.text.trim(),
           'password': password.text,
           'license_number': license.text.trim(),
-          'authorized_person': person.text.trim(),
+          'authorized_person': authorizedPerson.text.trim(),
           'phone': phone.text.trim(),
           'lat': location!.latitude,
           'lng': location!.longitude,
           'coverage_radius_km': radius,
         });
+        if (!mounted) return;
+        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const PendingScreen()));
       }
-      if (mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const PendingScreen()));
     } catch (e) {
       if (mounted) showMessage(context, e, error: true);
     } finally {
@@ -133,7 +133,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               if (isRestaurant) ...[
                 const FieldLabel('رقم السجل التجاري'),
                 TextFormField(
-                  controller: cr,
+                  controller: commercialRegister,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(hintText: '10 أرقام'),
                   validator: (v) => RegExp(r'^[0-9]{10}$').hasMatch(v?.trim() ?? '') ? null : 'السجل التجاري 10 أرقام',
@@ -151,7 +151,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 TextFormField(controller: license, decoration: const InputDecoration(hintText: 'أدخل رقم الترخيص'), validator: requiredField),
                 const SizedBox(height: 12),
                 const FieldLabel('اسم المفوّض'),
-                TextFormField(controller: person, decoration: const InputDecoration(hintText: 'أدخل اسم المفوّض'), validator: requiredField),
+                TextFormField(controller: authorizedPerson, decoration: const InputDecoration(hintText: 'أدخل اسم المفوّض'), validator: requiredField),
                 const SizedBox(height: 12),
                 const FieldLabel('رقم الجوال'),
                 TextFormField(

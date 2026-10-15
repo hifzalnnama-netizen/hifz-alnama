@@ -5,7 +5,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from app.db import get_cursor, out, utc_now
+from app.db import get_cursor, utc_row, utc_now
 from app.security import RECEIVERS, charity_location, current_user, require
 from app.services import maps
 from app.services.notify import notify
@@ -13,7 +13,7 @@ from app.services.notify import notify
 router = APIRouter(prefix="/orders", tags=["orders"])
 
 # allowed moves of Logistics_Status. Individuals pick up themselves, so PENDING -> DELIVERED is fine.
-NEXT_STATUS = {"PENDING": ("EN_ROUTE", "DELIVERED"), "EN_ROUTE": ("DELIVERED",), "DELIVERED": ()}
+NEXT_STATUS = {"PENDING": ["EN_ROUTE", "DELIVERED"], "EN_ROUTE": ["DELIVERED"], "DELIVERED": []}
 
 ORDER_SQL = """SELECT o.*, m.Title, m.AI_Category, m.Quantity_KG, m.Image_URL, m.Expiry_Time,
                       m.Location_Lat AS Pickup_Lat, m.Location_Lng AS Pickup_Lng, m.Owner_User_ID,
@@ -36,14 +36,19 @@ class RatingIn(BaseModel):
 
 
 def order_out(row):
-    row = out(row)
+    row = utc_row(row)
     # the app always asks /route for a fresh route, so the stored one stays on the server
     row.pop("Delivery_Route_Data", None)
     return row
 
 
 def load_order(cur, order_id, user, for_update=False):
-    cur.execute(ORDER_SQL + " WHERE o.Order_ID = %s" + (" FOR UPDATE" if for_update else ""), (order_id,))
+    """Loads one order with its meal, donor and requester. Only the requester, the donor or an admin may open it.
+    for_update locks the row until the request commits; pass it before changing the order."""
+    sql = ORDER_SQL + " WHERE o.Order_ID = %s"
+    if for_update:
+        sql += " FOR UPDATE"
+    cur.execute(sql, (order_id,))
     order = cur.fetchone()
     if order is None:
         raise HTTPException(404, "الطلب غير موجود")
@@ -55,7 +60,9 @@ def load_order(cur, order_id, user, for_update=False):
 
 def origin_of(cur, user, lat, lng):
     """The courier's position when the app sends it, else the charity's base."""
-    origin = (lat, lng) if lat is not None and lng is not None else charity_location(cur, user)
+    if lat is not None and lng is not None:
+        return (lat, lng)
+    origin = charity_location(cur, user)
     if origin is None:
         raise HTTPException(400, "الموقع مطلوب")
     return origin
@@ -90,7 +97,7 @@ def order_route(order_id: int, lat: Optional[float] = None, lng: Optional[float]
         origin = origin_of(cur, user, lat, lng)
     stop = {"order_id": order_id, "title": order["Title"], "lat": order["Pickup_Lat"], "lng": order["Pickup_Lng"]}
     route = maps.optimize_route(origin, [stop])
-    # only the requester's own route is kept as the courier's route
+    # the donor and admins can view the route too, but only the requester's route is saved on the order
     if user["User_ID"] == order["Requester_User_ID"]:
         with get_cursor() as cur:
             cur.execute("UPDATE Orders SET Delivery_Route_Data = %s WHERE Order_ID = %s", (json.dumps(route), order_id))

@@ -54,6 +54,7 @@ class _LoginScreenState extends State<LoginScreen> {
         _ => '🛡️',
       };
 
+  // the phone validator returns null when the text is a valid phone number
   bool get isPhone => phoneField(identifier.text) == null;
 
   Future<void> login() async {
@@ -65,7 +66,8 @@ class _LoginScreenState extends State<LoginScreen> {
         showMessage(context, 'أدخل كلمة المرور، أو رقم الجوال للدخول برمز التحقق', error: true);
         return;
       }
-      return sendOtp();
+      await sendOtp();
+      return;
     }
 
     setState(() => loading = true);

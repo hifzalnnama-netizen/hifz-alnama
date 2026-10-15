@@ -6,7 +6,7 @@ from app.db import get_cursor, utc_now
 from app.security import hash_password
 
 DEMO_PASSWORD = "Demo@12345"
-ALBAHA = (20.0129, 41.4677)
+ALBAHA = (20.0129, 41.4677)  # lat, lng of Al-Baha city center
 
 DEMO_MEALS = [
     # title, category, kg, lat offset, lng offset, hours until expiry
@@ -115,7 +115,7 @@ def seed_meals(cur):
         return
     now = utc_now()
     for title, category, kg, dlat, dlng, hours in DEMO_MEALS:
-        owner = individual if category == "SWEETS" else restaurant
+        owner = individual if category == "SWEETS" else restaurant  # the home-made sweets are the individual's donation (FR-10)
         cur.execute(
             """INSERT INTO Meals (Owner_User_ID, Title, AI_Category, AI_Confidence, Quantity_KG,
                                   Location_Lat, Location_Lng, Expiry_Time)
@@ -142,7 +142,7 @@ def seed_history(cur):
     for month_start, count in zip(months, per_month):
         for i in range(count):
             title, category, kg = foods[i % len(foods)]
-            created = month_start + timedelta(days=(i * 3) % 27)
+            created = month_start + timedelta(days=(i * 3) % 27)  # every 3 days, wrapped so it never leaves the month (even February)
             cur.execute(
                 """INSERT INTO Meals (Owner_User_ID, Title, AI_Category, AI_Confidence, Quantity_KG,
                                       Location_Lat, Location_Lng, Expiry_Time, Status, Created_At)

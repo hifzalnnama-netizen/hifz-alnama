@@ -1,1 +1,2 @@
-"""Hifz Al-Na'ma API. Start with main.py; one router per service in routers/, outside services in services/."""
+"""Hifz Al-Na'ma API. main.py starts the app, routers/ has one file per service from the report,
+services/ has the helpers they share (AI, maps, email, notifications)."""

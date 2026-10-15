@@ -19,7 +19,12 @@ class _MyMealsScreenState extends State<MyMealsScreen> {
   bool loading = true;
   bool history = false; // false = active meals, true = delivered and expired ones
 
-  List get shown => meals.where((m) => (m['Status'] == 'DELIVERED' || m['Status'] == 'EXPIRED') == history).toList();
+  List get shown {
+    return meals.where((m) {
+      final finished = m['Status'] == 'DELIVERED' || m['Status'] == 'EXPIRED';
+      return history ? finished : !finished;
+    }).toList();
+  }
 
   @override
   void initState() {
@@ -95,6 +100,9 @@ class _MealCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final status = meal['Status'] as String;
+    final description = (meal['Description'] ?? '').toString();
+    var delivery = 'حالة التوصيل: ${orderStatusNames[meal['Logistics_Status']] ?? ''}';
+    if (meal['Assigned_Driver'] != null) delivery += ' • المندوب: ${meal['Assigned_Driver']}';
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
@@ -120,16 +128,11 @@ class _MealCard extends StatelessWidget {
                   Text('الانتهاء: ${formatTime(meal['Expiry_Time'])}'),
                   if (status == 'AVAILABLE')
                     Text(timeLeft(meal['Expiry_Time']), style: const TextStyle(color: AppColors.olive, fontSize: 12)),
-                  if ((meal['Description'] ?? '').toString().isNotEmpty)
-                    Text(meal['Description'], style: const TextStyle(color: Colors.black54, fontSize: 13)),
+                  if (description.isNotEmpty) Text(description, style: const TextStyle(color: Colors.black54, fontSize: 13)),
                   if (meal['Requester_Name'] != null) ...[
                     const Divider(),
                     Text('المستلم: ${meal['Requester_Name']}  ${meal['Requester_Phone'] ?? ''}'),
-                    Text(
-                      'حالة التوصيل: ${orderStatusNames[meal['Logistics_Status']] ?? ''}'
-                      '${meal['Assigned_Driver'] != null ? ' • المندوب: ${meal['Assigned_Driver']}' : ''}',
-                      style: const TextStyle(color: AppColors.darkGreen, fontWeight: FontWeight.w600),
-                    ),
+                    Text(delivery, style: const TextStyle(color: AppColors.darkGreen, fontWeight: FontWeight.w600)),
                   ],
                 ],
               ),

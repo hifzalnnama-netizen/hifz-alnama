@@ -19,9 +19,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-    Api.instance.get('/auth/me').then((res) {
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final res = await Api.instance.get('/auth/me');
       if (mounted) setState(() => me = res);
-    }).catchError((_) {});
+    } catch (_) {
+      // offline: the saved copy of the user is shown instead
+    }
   }
 
   Future<void> logout() async {
@@ -32,6 +39,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // fresh data from the server, or the saved copy until it arrives
     final user = me ?? Api.instance.user ?? {};
     final restaurant = me?['restaurant'];
     final charity = me?['charity'];

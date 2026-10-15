@@ -30,7 +30,7 @@ class _AddMealScreenState extends State<AddMealScreen> {
   DateTime? expiry;
   LatLng? location;
   LatLng? initialLocation; // a restaurant starts from its registered address
-  bool loadingLocation = Api.instance.user?['user_type'] == 'RESTAURANT';
+  bool loadingLocation = false;
 
   Uint8List? photo;
   String? imageUrl;
@@ -42,7 +42,10 @@ class _AddMealScreenState extends State<AddMealScreen> {
   @override
   void initState() {
     super.initState();
-    if (loadingLocation) loadRestaurantLocation();
+    if (Api.instance.user?['user_type'] == 'RESTAURANT') {
+      loadingLocation = true;
+      loadRestaurantLocation();
+    }
   }
 
   Future<void> loadRestaurantLocation() async {
@@ -77,7 +80,9 @@ class _AddMealScreenState extends State<AddMealScreen> {
         if (!lowConfidence) {
           category = res['category'];
           quantity.text = '${res['quantity']}';
-          if ((res['title'] ?? '').toString().isNotEmpty && title.text.isEmpty) title.text = res['title'];
+          // suggest a title only if the user has not typed one yet
+          final aiTitle = (res['title'] ?? '').toString();
+          if (aiTitle.isNotEmpty && title.text.isEmpty) title.text = aiTitle;
         }
       });
     } catch (e) {

@@ -41,6 +41,7 @@ _cache = {}
 
 
 def mime_type(image):
+    # every image format starts with its own fixed bytes ("magic bytes")
     if image[:3] == b"\xff\xd8\xff":
         return "image/jpeg"
     if image[:8] == b"\x89PNG\r\n\x1a\n":
@@ -70,17 +71,19 @@ def classify(image):
 
 
 def _mock(key):
+    # the photo's hash as a number, so the same photo always gets the same fake answer
     n = int(key[:8], 16)
-    codes = list(CATEGORIES)[:-1]
+    codes = list(CATEGORIES)[:-1]  # every category except OTHER
     return {
         "category": codes[n % len(codes)],
-        "quantity_kg": round(1 + (n % 90) / 10, 1),
+        "quantity_kg": round(1 + (n % 90) / 10, 1),  # 1.0 .. 9.9 kg
         "title_ar": "",
-        "confidence": round(0.5 + (n % 46) / 100, 2),
+        "confidence": round(0.5 + (n % 46) / 100, 2),  # 0.50 .. 0.95, so some photos fall under AI_LOW_CONFIDENCE
     }
 
 
 def _google(image):
+    # imported here, not at the top, so mock mode never needs the google package loaded
     from google import genai
     from google.genai import types
 
@@ -104,8 +107,10 @@ def _google(image):
     category = str(data.get("category", "OTHER")).upper()
     if category not in CATEGORIES:
         category = "OTHER"
-    quantity = min(max(float(data.get("quantity_kg") or 0), 0), 500)
-    confidence = min(max(float(data.get("confidence") or 0), 0), 1)
+    quantity = float(data.get("quantity_kg") or 0)
+    quantity = min(max(quantity, 0), 500)  # keep it between 0 and 500 kg
+    confidence = float(data.get("confidence") or 0)
+    confidence = min(max(confidence, 0), 1)  # keep it between 0 and 1
     return {
         "category": category,
         "quantity_kg": round(quantity, 1),

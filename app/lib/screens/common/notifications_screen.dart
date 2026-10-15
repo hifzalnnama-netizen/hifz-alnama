@@ -34,6 +34,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     try {
       final res = await Api.instance.get('/notifications');
       if (mounted) setState(() => items = res['items']);
+      // after showing them, mark all as read so the tab badge goes away (the new ones stay highlighted this time)
       await Api.instance.post('/notifications/read-all');
     } catch (e) {
       if (mounted) showMessage(context, e, error: true);
@@ -54,8 +55,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (_, i) {
                 final n = items[i];
+                final read = n['Is_Read'] == 1 || n['Is_Read'] == true; // MySQL sends booleans as 1/0
                 return ListTile(
-                  tileColor: n['Is_Read'] == 1 || n['Is_Read'] == true ? null : AppColors.mint,
+                  tileColor: read ? null : AppColors.mint,
                   leading: Icon(icons[n['Type']] ?? Icons.notifications_outlined, color: AppColors.olive),
                   title: Text(n['Message']),
                   subtitle: Text(formatTime(n['Created_At'])),

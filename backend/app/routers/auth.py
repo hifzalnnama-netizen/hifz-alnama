@@ -11,8 +11,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, EmailStr, Field
 
 from app import config
-from app.db import get_cursor, out, utc_now
-from app.security import check_password, create_token, current_user, hash_password
+from app.db import get_cursor, utc_row, utc_now
+from app.security import check_can_login, check_password, create_token, current_user, hash_password
 from app.services import email
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -22,6 +22,7 @@ log = logging.getLogger("auth")
 FREE_EMAIL_DOMAINS = {"gmail.com", "hotmail.com", "outlook.com", "yahoo.com", "icloud.com", "live.com"}
 
 PHONE_PATTERN = r"^\+?[0-9]{9,15}$"
+MAX_CODE_ATTEMPTS = 5  # wrong tries before a code is thrown away
 
 
 class RestaurantSignup(BaseModel):
@@ -103,14 +104,6 @@ def login_response(user):
     return {"access_token": create_token(user), "token_type": "bearer", "user": public_user(user)}
 
 
-def check_can_login(user):
-    if not user["Is_Active"]:
-        raise HTTPException(403, "ACCOUNT_DISABLED")
-    if user["Verification_Status"] != "APPROVED":
-        # the app opens the "pending" screen on this code
-        raise HTTPException(403, "ACCOUNT_" + user["Verification_Status"])
-
-
 def check_unique(cur, email=None, phone=None):
     if email:
         cur.execute("SELECT 1 FROM Users WHERE Email = %s", (email,))
@@ -138,7 +131,7 @@ def find_user(cur, identifier):
 def send_code(cur, user, purpose):
     """Creates a 6 digit code and emails it when the user has an email and SMTP is set up.
     SMS is not connected yet, so in DEV_MODE the code is also returned to the app and logged."""
-    code = f"{secrets.randbelow(1_000_000):06d}"
+    code = f"{secrets.randbelow(1_000_000):06d}"  # padded with zeros so it is always 6 digits
     cur.execute("UPDATE Otp_Codes SET Used = TRUE WHERE User_ID = %s AND Purpose = %s", (user["User_ID"], purpose))
     cur.execute(
         "INSERT INTO Otp_Codes (User_ID, Purpose, Code_Hash, Expires_At) VALUES (%s, %s, %s, %s)",
@@ -151,13 +144,15 @@ def send_code(cur, user, purpose):
 
 
 def use_code(cur, user, purpose, code):
+    """Checks the code the user typed and marks it used. A code stops working after 5 minutes or 5 wrong tries."""
+    # FOR UPDATE: two requests with the same code wait for each other, so a code can never be used twice
     cur.execute(
         """SELECT * FROM Otp_Codes WHERE User_ID = %s AND Purpose = %s AND Used = FALSE
            ORDER BY Otp_ID DESC LIMIT 1 FOR UPDATE""",
         (user["User_ID"], purpose),
     )
     otp = cur.fetchone()
-    if otp is None or otp["Expires_At"] < utc_now() or otp["Attempts"] >= 5:
+    if otp is None or otp["Expires_At"] < utc_now() or otp["Attempts"] >= MAX_CODE_ATTEMPTS:
         raise HTTPException(400, "انتهت صلاحية الرمز، اطلب رمزاً جديداً")
     if hashlib.sha256(code.strip().encode()).hexdigest() != otp["Code_Hash"]:
         cur.execute("UPDATE Otp_Codes SET Attempts = Attempts + 1 WHERE Otp_ID = %s", (otp["Otp_ID"],))
@@ -193,8 +188,9 @@ def register_restaurant(body: RestaurantSignup):
             (user_id, body.commercial_register, body.lat, body.lng),
         )
         cur.execute("SELECT * FROM Users WHERE User_ID = %s", (user_id,))
+        user = cur.fetchone()
         # FR-1: the restaurant proves it owns the corporate email before the admin sees the request
-        code = send_code(cur, cur.fetchone(), "VERIFY")
+        code = send_code(cur, user, "VERIFY")
     return with_dev_code({"id": user_id, "verification_status": "PENDING"}, code)
 
 
@@ -316,9 +312,14 @@ def oauth_user(provider, uid, email, email_verified, name):
             if user is not None and user["User_Type"] != "INDIVIDUAL":
                 raise HTTPException(409, "هذا البريد مسجل لحساب من نوع آخر")
         if user is None:
+            if not name:
+                # no name from the provider: use the part of the email before @
+                name = (email or "User").split("@")[0]
+            if not email_verified:
+                email = None
             cur.execute(
                 "INSERT INTO Users (Name, Email, User_Type) VALUES (%s, %s, 'INDIVIDUAL')",
-                (name or (email or "User").split("@")[0], email if email_verified else None),
+                (name, email),
             )
             cur.execute("SELECT * FROM Users WHERE User_ID = %s", (cur.lastrowid,))
             user = cur.fetchone()
@@ -338,6 +339,7 @@ def oauth_google(body: OAuthToken):
     info = res.json() if res.status_code == 200 else {}
     if info.get("aud") not in config.GOOGLE_CLIENT_IDS:
         raise HTTPException(401, "رمز Google غير صالح")
+    # tokeninfo returns every field as text, so email_verified is the string "true"
     verified = str(info.get("email_verified")).lower() == "true"
     return oauth_user("GOOGLE", info["sub"], info.get("email"), verified, body.name or info.get("name"))
 
@@ -354,6 +356,7 @@ def oauth_apple(body: OAuthToken):
         )
     except jwt.PyJWTError:
         raise HTTPException(401, "رمز Apple غير صالح")
+    # Apple sends email_verified as true or as the text "true"; str() handles both
     verified = str(info.get("email_verified")).lower() == "true"
     return oauth_user("APPLE", info["sub"], info.get("email"), verified, body.name)
 
@@ -365,7 +368,8 @@ def forgot_password(body: ForgotPassword):
     with get_cursor() as cur:
         user = find_user(cur, body.identifier.strip())
         if user is not None:
-            with_dev_code(result, send_code(cur, user, "RESET"))
+            code = send_code(cur, user, "RESET")
+            result = with_dev_code(result, code)
     return result
 
 
@@ -386,8 +390,8 @@ def me(user=Depends(current_user)):
     with get_cursor() as cur:
         if user["User_Type"] == "RESTAURANT":
             cur.execute("SELECT * FROM Restaurants WHERE User_ID = %s", (user["User_ID"],))
-            result["restaurant"] = out(cur.fetchone())
+            result["restaurant"] = utc_row(cur.fetchone())
         elif user["User_Type"] == "CHARITY":
             cur.execute("SELECT * FROM Charities WHERE User_ID = %s", (user["User_ID"],))
-            result["charity"] = out(cur.fetchone())
+            result["charity"] = utc_row(cur.fetchone())
     return result

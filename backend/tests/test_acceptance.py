@@ -25,11 +25,14 @@ def test_tc1_restaurant_signup_is_pending(client, admin_token):
     assert login.json()["detail"] == "ACCOUNT_PENDING"
 
     # the admin sees the request only after the corporate email is confirmed
-    pending = lambda: [u["Email"] for u in client.get("/api/v1/admin/verifications", headers=auth(admin_token)).json()]
-    assert email not in pending()
+    def pending_emails():
+        res = client.get("/api/v1/admin/verifications", headers=auth(admin_token))
+        return [u["Email"] for u in res.json()]
+
+    assert email not in pending_emails()
     assert client.post("/api/v1/auth/verify-email", json={"email": email, "code": "000000"}).status_code == 400
     assert client.post("/api/v1/auth/verify-email", json={"email": email, "code": r.json()["dev_code"]}).status_code == 200
-    assert email in pending()
+    assert email in pending_emails()
 
 
 def test_tc1_personal_email_is_refused(client):
@@ -41,7 +44,7 @@ def test_tc1_personal_email_is_refused(client):
 
 def test_tc2_ai_scan_returns_category_and_quantity(client, make_restaurant):
     token = make_restaurant()
-    fake_jpeg = b"\xff\xd8\xff\xe0" + os.urandom(2000)
+    fake_jpeg = b"\xff\xd8\xff\xe0" + os.urandom(2000)  # JPEG start bytes + random data: enough for mime_type() and the mock AI
     r = client.post("/api/v1/meals/scan", headers=auth(token), json={"image_base64": base64.b64encode(fake_jpeg).decode()})
     assert r.status_code == 200, r.text
     body = r.json()
@@ -62,7 +65,7 @@ def test_tc3_two_charities_reserve_same_meal(client, make_restaurant, make_chari
     meal_id = make_meal(make_restaurant())
     tokens = [make_charity() for _ in range(5)]
     results = []
-    start = threading.Barrier(len(tokens))
+    start = threading.Barrier(len(tokens))  # every thread waits here, so all 5 requests fire at the same moment
 
     def reserve(token):
         start.wait()
@@ -187,7 +190,7 @@ def test_full_delivery_flow_with_notifications_and_rating(client, make_restauran
     order_id = client.post(f"/api/v1/meals/{meal_id}/reserve", headers=auth(charity)).json()["order_id"]
 
     notes = client.get("/api/v1/notifications", headers=auth(restaurant)).json()
-    assert notes["items"][0]["Type"] == "RESERVED"  # FR-4
+    assert notes["items"][0]["Type"] == "RESERVED"  # the restaurant is told as soon as its meal is reserved (FR-4)
 
     r = client.patch(f"/api/v1/orders/{order_id}", headers=auth(charity), json={"assigned_driver": "خالد", "logistics_status": "EN_ROUTE"})
     assert r.json()["Logistics_Status"] == "EN_ROUTE"
@@ -209,7 +212,7 @@ def test_full_delivery_flow_with_notifications_and_rating(client, make_restauran
 def test_otp_wrong_code_and_password_reset(client):
     phone = "05" + unique_digits(8)
     code = client.post("/api/v1/auth/register/individual", json={"name": "فرد", "phone": phone}).json()["dev_code"]
-    wrong = "000000" if code != "000000" else "111111"
+    wrong = "000000" if code != "000000" else "111111"  # any code that is not the real one
     assert client.post("/api/v1/auth/otp/verify", json={"phone": phone, "code": wrong}).status_code == 400
     assert client.post("/api/v1/auth/otp/verify", json={"phone": phone, "code": code}).status_code == 200
     # a used code cannot be used again
@@ -224,11 +227,14 @@ def test_otp_wrong_code_and_password_reset(client):
 def test_individual_request_limit_and_cancel(client, make_restaurant, make_individual, make_meal):
     restaurant, person = make_restaurant(), make_individual()
     meals = [make_meal(restaurant) for _ in range(3)]
-    results = [client.post(f"/api/v1/meals/{m}/reserve", headers=auth(person)).json() for m in meals]
-    assert [r.get("order_id") is not None for r in results] == [True, True, False]
+    first = client.post(f"/api/v1/meals/{meals[0]}/reserve", headers=auth(person))
+    second = client.post(f"/api/v1/meals/{meals[1]}/reserve", headers=auth(person))
+    third = client.post(f"/api/v1/meals/{meals[2]}/reserve", headers=auth(person))
+    assert first.status_code == 201 and second.status_code == 201
+    assert third.status_code == 400  # an individual may have only 2 open requests
 
     # cancelling gives the meal back and frees a slot
-    assert client.delete(f"/api/v1/orders/{results[0]['order_id']}", headers=auth(person)).status_code == 200
+    assert client.delete(f"/api/v1/orders/{first.json()['order_id']}", headers=auth(person)).status_code == 200
     assert client.get(f"/api/v1/meals/{meals[0]}", headers=auth(person)).json()["Status"] == "AVAILABLE"
     assert client.post(f"/api/v1/meals/{meals[2]}/reserve", headers=auth(person)).status_code == 201
 

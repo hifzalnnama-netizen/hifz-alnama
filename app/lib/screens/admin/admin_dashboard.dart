@@ -21,7 +21,7 @@ const _monthNames = [
 class _Section {
   final String title;
   final IconData icon;
-  final Widget Function() page;
+  final Widget page;
   const _Section(this.title, this.icon, this.page);
 }
 
@@ -37,13 +37,13 @@ class AdminShell extends StatefulWidget {
 class _AdminShellState extends State<AdminShell> {
   int index = 0;
 
-  final sections = [
-    _Section('لوحة التحكم', Icons.dashboard_outlined, () => const DashboardScreen()),
-    _Section('المستخدمون', Icons.people_outline, () => const UsersScreen()),
-    _Section('التبرعات', Icons.inventory_2_outlined, () => const AllDonationsScreen()),
-    _Section('التقارير', Icons.assessment_outlined, () => const ReportScreen()),
-    _Section('طلبات التوثيق', Icons.verified_outlined, () => const VerificationsScreen()),
-    _Section('الإعدادات', Icons.settings_outlined, () => const ProfileScreen()),
+  final sections = const [
+    _Section('لوحة التحكم', Icons.dashboard_outlined, DashboardScreen()),
+    _Section('المستخدمون', Icons.people_outline, UsersScreen()),
+    _Section('التبرعات', Icons.inventory_2_outlined, AllDonationsScreen()),
+    _Section('التقارير', Icons.assessment_outlined, ReportScreen()),
+    _Section('طلبات التوثيق', Icons.verified_outlined, VerificationsScreen()),
+    _Section('الإعدادات', Icons.settings_outlined, ProfileScreen()),
   ];
 
   Widget menu({required bool inDrawer}) {
@@ -84,7 +84,8 @@ class _AdminShellState extends State<AdminShell> {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 900;
-    final page = KeyedSubtree(key: ValueKey(index), child: sections[index].page());
+    // a new page each time, so it reloads its data when opened
+    final page = KeyedSubtree(key: ValueKey(index), child: sections[index].page);
     return Scaffold(
       appBar: AppBar(title: Text(sections[index].title), automaticallyImplyLeading: !wide),
       drawer: wide ? null : Drawer(width: 260, child: menu(inDrawer: true)),
@@ -123,6 +124,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget build(BuildContext context) {
     if (stats == null) return const Center(child: CircularProgressIndicator.adaptive());
     final monthly = stats!['monthly'] as List;
+    // the server sends months as "2026-05"; take the "05" part and look up its Arabic name
+    final labels = <String>[];
+    for (final m in monthly) {
+      final monthNumber = int.parse(m['month'].split('-')[1]);
+      labels.add(_monthNames[monthNumber - 1]);
+    }
     return RefreshIndicator.adaptive(
       onRefresh: load,
       child: ListView(
@@ -157,7 +164,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         size: Size.infinite,
                         painter: _LineChart(
                           values: [for (final m in monthly) (m['count'] as num).toDouble()],
-                          labels: [for (final m in monthly) _monthNames[int.parse((m['month'] as String).split('-')[1]) - 1]],
+                          labels: labels,
                         ),
                       ),
                     ),
@@ -227,26 +234,33 @@ class _LineChart extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const left = 28.0, bottom = 22.0;
-    final chartW = size.width - left - 8;
-    final chartH = size.height - bottom - 6;
+    const left = 28.0, right = 8.0, top = 6.0, bottom = 22.0;
+    final chartW = size.width - left - right;
+    final chartH = size.height - bottom - top;
+    var highest = 0.0;
+    for (final v in values) {
+      if (v > highest) highest = v;
+    }
     // 4 equal steps of whole numbers, so the labels stay round (0, 3, 6, 9, 12)
-    final step = max(1, (values.fold<double>(0, max) / 4).ceil());
-    final top = step * 4.0;
+    final step = max(1, (highest / 4).ceil());
+    final maxValue = step * 4.0;
 
     final grid = Paint()
       ..color = const Color(0xFFE5E5EA)
       ..strokeWidth = 1;
     for (var i = 0; i <= 4; i++) {
-      final y = 6 + chartH - chartH * i / 4;
-      canvas.drawLine(Offset(left, y), Offset(size.width - 8, y), grid);
-      _text(canvas, (top * i / 4).round().toString(), Offset(0, y - 7), 10);
+      final y = top + chartH - chartH * i / 4;
+      canvas.drawLine(Offset(left, y), Offset(size.width - right, y), grid);
+      _text(canvas, (maxValue * i / 4).round().toString(), Offset(0, y - 7), 10);
     }
 
-    final points = [
-      for (var i = 0; i < values.length; i++)
-        Offset(left + chartW * (values.length == 1 ? 0.5 : i / (values.length - 1)), 6 + chartH - chartH * values[i] / top),
-    ];
+    // one point per month, spread evenly; a single month sits in the middle
+    final points = <Offset>[];
+    for (var i = 0; i < values.length; i++) {
+      final x = values.length == 1 ? left + chartW / 2 : left + chartW * i / (values.length - 1);
+      final y = top + chartH - chartH * values[i] / maxValue;
+      points.add(Offset(x, y));
+    }
     for (var i = 0; i < labels.length; i++) {
       _text(canvas, labels[i], Offset(points[i].dx - 14, size.height - 16), 10);
     }
@@ -254,6 +268,7 @@ class _LineChart extends CustomPainter {
 
     final path = Path()..moveTo(points.first.dx, points.first.dy);
     for (var i = 1; i < points.length; i++) {
+      // smooth curve between two dots: both control points sit at the middle x
       final mid = (points[i - 1].dx + points[i].dx) / 2;
       path.cubicTo(mid, points[i - 1].dy, mid, points[i].dy, points[i].dx, points[i].dy);
     }
@@ -437,12 +452,12 @@ class _ReportScreenState extends State<ReportScreen> {
     load();
   }
 
-  String day(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-  String shown(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+  // yyyy-mm-dd, the only date format the API accepts
+  String apiDay(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   Future<void> load() async {
     try {
-      final res = await Api.instance.get('/admin/report', query: {'date_from': day(from), 'date_to': day(to)});
+      final res = await Api.instance.get('/admin/report', query: {'date_from': apiDay(from), 'date_to': apiDay(to)});
       if (mounted) setState(() => report = res);
     } catch (e) {
       if (mounted) showMessage(context, e, error: true);
@@ -465,8 +480,8 @@ class _ReportScreenState extends State<ReportScreen> {
   Future<void> downloadPdf() async {
     setState(() => exporting = true);
     try {
-      final bytes = await buildReportPdf(_rows(), '${shown(from)} - ${shown(to)}');
-      await Printing.sharePdf(bytes: bytes, filename: 'hifz-report-${day(from)}-${day(to)}.pdf');
+      final bytes = await buildReportPdf(_rows(), '${formatDay(from)} - ${formatDay(to)}');
+      await Printing.sharePdf(bytes: bytes, filename: 'hifz-report-${apiDay(from)}-${apiDay(to)}.pdf');
     } catch (e) {
       if (mounted) showMessage(context, 'تعذّر إنشاء ملف PDF', error: true);
     } finally {
@@ -501,13 +516,14 @@ class _ReportScreenState extends State<ReportScreen> {
                   borderRadius: BorderRadius.circular(10),
                   child: InputDecorator(
                     decoration: const InputDecoration(suffixIcon: Icon(Icons.calendar_month_outlined, color: AppColors.text)),
-                    child: Text('${shown(from)} - ${shown(to)}', textDirection: TextDirection.ltr, textAlign: TextAlign.right),
+                    child: Text('${formatDay(from)} - ${formatDay(to)}', textDirection: TextDirection.ltr, textAlign: TextAlign.right),
                   ),
                 ),
                 const SizedBox(height: 6),
                 if (report == null)
                   const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator.adaptive()))
                 else
+                  // the card stays short like the sample screen; the PDF has all the rows
                   for (final row in _rows().take(5)) ...[
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 14),

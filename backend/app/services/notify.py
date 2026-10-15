@@ -5,8 +5,8 @@ Uses the caller's cursor so the notification is part of the same transaction.
 """
 
 
-def notify(cur, user_id, type_, message):
+def notify(cur, user_id, kind, message):
     cur.execute(
         "INSERT INTO Notifications (User_ID, Type, Message) VALUES (%s, %s, %s)",
-        (user_id, type_, message[:255]),
+        (user_id, kind, message[:255]),  # the Message column is VARCHAR(255)
     )

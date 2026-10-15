@@ -137,7 +137,7 @@ ThemeData buildTheme() {
     dividerTheme: const DividerThemeData(color: AppColors.separator, thickness: 0.5, space: 1),
     listTileTheme: const ListTileThemeData(iconColor: AppColors.olive),
     switchTheme: SwitchThemeData(
-      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? const Color(0xFF34C759) : null),
+      trackColor: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.selected) ? const Color(0xFF34C759) : null),
     ),
   );
 }

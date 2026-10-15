@@ -18,7 +18,7 @@ ROUTES_URL = "https://routes.googleapis.com/directions/v2:computeRoutes"
 
 def distance_km(lat1, lng1, lat2, lng2):
     # haversine formula
-    r = 6371.0
+    r = 6371.0  # Earth radius in km
     p1, p2 = math.radians(lat1), math.radians(lat2)
     dp = math.radians(lat2 - lat1)
     dl = math.radians(lng2 - lng1)
@@ -43,6 +43,7 @@ def _local_route(origin, stops):
     here = origin
     total = 0.0
     while remaining:
+        # the stop closest to where we are now
         nearest = min(remaining, key=lambda s: distance_km(here[0], here[1], s["lat"], s["lng"]))
         total += distance_km(here[0], here[1], nearest["lat"], nearest["lng"])
         ordered.append(nearest)
@@ -50,6 +51,7 @@ def _local_route(origin, stops):
         here = (nearest["lat"], nearest["lng"])
     total += distance_km(here[0], here[1], origin[0], origin[1])
 
+    # the line to draw: start, every stop in order, back to start
     points = [list(origin)] + [[s["lat"], s["lng"]] for s in ordered] + [list(origin)]
     return {
         "provider": "local",
@@ -81,30 +83,46 @@ def _google_route(origin, stops):
     res.raise_for_status()
     route = res.json()["routes"][0]
 
+    # if Google sends no order back, keep the stops as given (0, 1, 2 ...)
     order = route.get("optimizedIntermediateWaypointIndex") or list(range(len(stops)))
+    seconds = int(route.get("duration", "0s").rstrip("s"))  # Google sends the duration as "1234s"
     return {
         "provider": "google",
         "stops": [stops[i] for i in order],
         "distance_km": round(route.get("distanceMeters", 0) / 1000, 2),
-        "duration_min": round(int(route.get("duration", "0s").rstrip("s")) / 60),
+        "duration_min": round(seconds / 60),
         "polyline": decode_polyline(route["polyline"]["encodedPolyline"]),
     }
 
 
 def decode_polyline(encoded):
-    """Google encoded polyline -> [[lat, lng], ...]"""
-    points, index, lat, lng = [], 0, 0, 0
+    """Google encoded polyline -> [[lat, lng], ...]
+
+    Google's own format (developers.google.com/maps/documentation/utilities/polylinealgorithm):
+    every point is two numbers, the change in lat and in lng since the previous point, times 1e5.
+    Each number is cut into 5-bit chunks, lowest chunk first; chunk + 63 makes it a printable
+    character, and the 0x20 bit on a chunk means "more chunks follow". The lowest bit is the sign.
+    """
+    points = []
+    index = 0
+    lat = 0
+    lng = 0
     while index < len(encoded):
         for is_lng in (False, True):
-            shift, result = 0, 0
+            shift = 0
+            result = 0
             while True:
-                b = ord(encoded[index]) - 63
+                b = ord(encoded[index]) - 63  # characters start at '?' (63)
                 index += 1
-                result |= (b & 0x1F) << shift
+                result |= (b & 0x1F) << shift  # add the 5 bits of this chunk
                 shift += 5
-                if b < 0x20:
+                if b < 0x20:  # no "more chunks" bit, this number is complete
                     break
-            delta = ~(result >> 1) if result & 1 else result >> 1
+            # the lowest bit is the sign, the rest is the value
+            if result & 1:
+                delta = ~(result >> 1)
+            else:
+                delta = result >> 1
             if is_lng:
                 lng += delta
             else:
