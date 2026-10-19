@@ -25,7 +25,7 @@ class _Section {
   const _Section(this.title, this.icon, this.page);
 }
 
-/// Admin area with the green side menu from docs/report_extracted/figures/pres_sample_dashboard_report.jpg.
+/// Admin area with the green side menu from the "Dashboard (Admin)" sample screen in the presentation.
 /// Phones open the menu from the ☰ button, wide screens keep it open.
 class AdminShell extends StatefulWidget {
   const AdminShell({super.key});

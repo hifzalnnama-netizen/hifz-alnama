@@ -161,7 +161,7 @@ class _NearbyMealsScreenState extends State<NearbyMealsScreen> {
     return Column(children: [_filters(), Expanded(child: content)]);
   }
 
-  // same layout as "Available Donations" in docs/report_extracted/figures/pres_sample_input_screens.jpg
+  // same layout as "Available Donations" in the presentation
   Widget _card(Map meal) {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),

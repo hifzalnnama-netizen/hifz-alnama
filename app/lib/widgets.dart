@@ -131,7 +131,7 @@ class ScreenHeader extends StatelessWidget {
   }
 }
 
-/// Small dark green button used inside cards ("عرض التفاصيل" in docs/report_extracted/figures/pres_sample_input_screens.jpg).
+/// Small dark green button used inside cards ("عرض التفاصيل" in the presentation's sample screens).
 class CardButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;

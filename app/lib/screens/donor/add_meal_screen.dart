@@ -12,7 +12,7 @@ import '../../theme.dart';
 import '../../widgets.dart';
 
 /// "Add New Donation" (UC-1 / UC-3): photo -> AI fills category and quantity -> user reviews -> publish.
-/// Layout from docs/report_extracted/figures/pres_sample_input_screens.jpg.
+/// Layout from the "Add Donation" sample screen in the presentation.
 class AddMealScreen extends StatefulWidget {
   const AddMealScreen({super.key});
 

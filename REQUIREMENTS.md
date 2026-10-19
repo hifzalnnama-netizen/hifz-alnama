@@ -1,7 +1,6 @@
 # Hifz Al-Na'ma — Complete Application Requirements
 
-> **Source of truth:** [`docs/Hifz_AlNama_FYP1_Report.docx`](docs/Hifz_AlNama_FYP1_Report.docx) (Al-Baha University, CS Graduation Project I, June 2026).
-> Extracted text: [`docs/report_extracted/report_text.txt`](docs/report_extracted/report_text.txt) · Figures: [`docs/report_extracted/figures/`](docs/report_extracted/figures/)
+> **Source of truth:** the Graduation Project I report (Al-Baha University, CS, June 2026) and its presentation.
 >
 > Every item references its location in the report. Items marked **[Inferred]** are not written explicitly but are required for the written requirements to actually work.
 
@@ -288,7 +287,7 @@ Relationships: Users 1:1 Restaurants, Users 1:1 Charities, Restaurants 1:N Meals
 ### Visual identity
 
 - Name: **حفظ النعمة** / **Hifz Al-Na'ma**.
-- Logo: green olive branch + orange heart (`docs/report_extracted/figures/`).
+- Logo: green olive branch + orange heart.
 - Tagline: **"معاً لتقليل الهدر وإطعام المحتاج"** ("Together to reduce waste and feed the needy").
 - Colours: **deep mint green** + **soft off-white**; mock-ups use olive-green buttons; restaurant card light green, charity card orange/peach, individual card dark green.
 - **UI language is Arabic, RTL** (all mock-ups are Arabic).

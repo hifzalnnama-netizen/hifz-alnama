@@ -9,7 +9,7 @@ import 'otp_screen.dart';
 import 'pending_screen.dart';
 
 /// "Create Account" for restaurants and charities, laid out like the Register Page in
-/// docs/report_extracted/figures/pres_sample_input_screens.jpg.
+/// the presentation's sample screens.
 /// The extra fields under "Register as" are required by FR-1 (CR number) and FR-5 (license).
 class RegisterScreen extends StatefulWidget {
   final String role; // RESTAURANT or CHARITY

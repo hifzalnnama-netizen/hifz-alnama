@@ -151,7 +151,7 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
     );
   }
 
-  // same card layout as "Available Donations" in docs/report_extracted/figures/pres_sample_input_screens.jpg
+  // same card layout as "Available Donations" in the presentation
   Widget _orderCard(Map order) {
     final status = order['Logistics_Status'] as String;
     return Card(

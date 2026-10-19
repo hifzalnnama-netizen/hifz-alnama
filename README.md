@@ -122,7 +122,6 @@ backend/app/
   db.py                MySQL connection helper
 backend/db/schema.sql  All tables (3NF)
 backend/tests/         Acceptance tests from Table 6.1
-docs/                  The report, the presentation and the figures the code comments refer to
 
 app/lib/
   main.dart, api.dart, theme.dart, widgets.dart, location.dart, constants.dart
@@ -146,7 +145,7 @@ app/lib/
 | Google Maps tiles          | OpenStreetMap tiles in the app, Google Routes on the server                                    | Works without a key on every device                       |
 | `EXPIRED` status         | Set automatically before every meals query                                                     | No background job needed                                  |
 | Server messages            | Error texts are Arabic on the server                                                           | The UI is Arabic only, so no translation table in the app |
-| Sample screens             | Admin dashboard, PDF report, register and donation screens follow the presentation (`docs/`) | Same look the committee saw                               |
+| Sample screens             | Admin dashboard, PDF report, register and donation screens follow the sample screens in the presentation | Same look the committee saw                               |
 
 Atomic reservation (FR-7, TC-3) is a single SQL update in [`routers/meals.py`](backend/app/routers/meals.py):
 
