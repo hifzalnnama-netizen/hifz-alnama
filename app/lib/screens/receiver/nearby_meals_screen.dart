@@ -229,47 +229,45 @@ class _NearbyMealsScreenState extends State<NearbyMealsScreen> {
       radiusChoices[coverageRadius] = 'ضمن ${coverageRadius!.round()} كم';
     }
     radiusChoices.addAll({5.0: 'ضمن 5 كم', 10.0: 'ضمن 10 كم', 25.0: 'ضمن 25 كم', 50.0: 'ضمن 50 كم'});
-    return Row(
-      children: [
-        Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Row(
-              children: [
-                _dropdown<String?>(
-                  value: category,
-                  items: {null: 'كل الأصناف', for (final c in categories.entries) c.key: c.value},
-                  onChanged: (v) => category = v,
-                ),
-                _dropdown<double?>(
-                  value: minQty,
-                  items: {null: 'أي كمية', 1.0: '1 كجم فأكثر', 3.0: '3 كجم فأكثر', 5.0: '5 كجم فأكثر', 10.0: '10 كجم فأكثر'},
-                  onChanged: (v) => minQty = v,
-                ),
-                _dropdown<double?>(
-                  value: radius,
-                  items: radiusChoices,
-                  onChanged: (v) => radius = v,
-                ),
-              ],
+    // the three filters share the width, so nothing is cut off on a small phone
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: _dropdown<String?>(
+              value: category,
+              items: {null: 'كل الأصناف', for (final c in categories.entries) c.key: c.value},
+              onChanged: (v) => category = v,
             ),
           ),
-        ),
-        IconButton(
-          tooltip: showMap ? 'عرض القائمة' : 'عرض الخريطة',
-          icon: Icon(showMap ? Icons.view_list : Icons.map_outlined, color: AppColors.olive),
-          onPressed: () => setState(() => showMap = !showMap),
-        ),
-      ],
+          Expanded(
+            child: _dropdown<double?>(
+              value: minQty,
+              items: {null: 'أي كمية', 1.0: '1 كجم فأكثر', 3.0: '3 كجم فأكثر', 5.0: '5 كجم فأكثر', 10.0: '10 كجم فأكثر'},
+              onChanged: (v) => minQty = v,
+            ),
+          ),
+          Expanded(
+            child: _dropdown<double?>(
+              value: radius,
+              items: radiusChoices,
+              onChanged: (v) => radius = v,
+            ),
+          ),
+          IconButton(
+            tooltip: showMap ? 'عرض القائمة' : 'عرض الخريطة',
+            icon: Icon(showMap ? Icons.view_list : Icons.map_outlined, color: AppColors.olive),
+            onPressed: () => setState(() => showMap = !showMap),
+          ),
+        ],
+      ),
     );
   }
 
   // one small dropdown for each filter; T is the type of the chosen value (String? or double?)
   Widget _dropdown<T>({required T value, required Map<T, String> items, required void Function(T) onChanged}) {
-    return Container(
-      // a fixed width, otherwise the closed button clips the Arabic text
-      width: 134,
+    return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: DropdownButton<T>(
         isExpanded: true,
