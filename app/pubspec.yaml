@@ -32,7 +32,7 @@ flutter:
   uses-material-design: true
 
   # IBM Plex Sans Arabic (SIL Open Font License, see assets/fonts/OFL.txt).
-  # Bundled so Android, iPhone, web and the PDF report all look the same.
+  # Bundled so Android, iPhone and the PDF report all look the same.
   fonts:
     - family: PlexArabic
       fonts:

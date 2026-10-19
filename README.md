@@ -5,7 +5,7 @@ Al-Baha University, CS Graduation Project. Full requirements: [REQUIREMENTS.md](
 
 | Part             | Folder                                            | Tech                        |
 | ---------------- | ------------------------------------------------- | --------------------------- |
-| Mobile / web app | [`app/`](app/)                                   | Flutter (Android, iOS, Web) |
+| Mobile app       | [`app/`](app/)                                   | Flutter (Android, iOS)      |
 | API              | [`backend/`](backend/)                           | Python 3.12 + FastAPI       |
 | Database         | [`backend/db/schema.sql`](backend/db/schema.sql) | MySQL 8.4                   |
 
@@ -69,7 +69,6 @@ Then pick a device:
 
 | Device                     | Command                   | Server address in the app                                  |
 | -------------------------- | ------------------------- | ---------------------------------------------------------- |
-| Chrome (fastest for demos) | `flutter run -d chrome` | `http://localhost:8000` (default)                        |
 | Android emulator           | `flutter run`           | `http://10.0.2.2:8000` (default)                         |
 | iOS simulator (Mac)        | `flutter run`           | `http://localhost:8000` (default)                        |
 | Real phone (same Wi-Fi)    | `flutter run`           | `http://<PC IP>:8000`, e.g. `http://192.168.1.10:8000` |
