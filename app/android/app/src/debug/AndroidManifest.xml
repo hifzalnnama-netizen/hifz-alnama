@@ -4,4 +4,12 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <application>
+        <!-- Debug builds only: Impeller draws garbled text on the Android
+             emulator with AMD host GPUs, so debug runs use Skia instead.
+             Release builds keep Impeller (this manifest is not merged there). -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableImpeller"
+            android:value="false" />
+    </application>
 </manifest>
