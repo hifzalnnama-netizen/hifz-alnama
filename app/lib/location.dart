@@ -15,6 +15,12 @@ Future<LatLng?> currentLocation() async {
       permission = await Geolocator.requestPermission();
     }
     if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) return null;
+    // a recent saved fix is enough for "nearby", and it avoids a fresh GPS request,
+    // which freezes the Android 16 emulator (its location service hangs on the satellite listener)
+    final last = await Geolocator.getLastKnownPosition();
+    if (last != null && DateTime.now().difference(last.timestamp) < const Duration(minutes: 30)) {
+      return LatLng(last.latitude, last.longitude);
+    }
     final p = await Geolocator.getCurrentPosition(
       locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 15)),
     );
