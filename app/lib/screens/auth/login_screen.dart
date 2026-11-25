@@ -47,13 +47,6 @@ class _LoginScreenState extends State<LoginScreen> {
         _ => 'البريد الإلكتروني',
       };
 
-  String get picture => switch (type) {
-        'RESTAURANT' => '🏪',
-        'CHARITY' => '🤲',
-        'INDIVIDUAL' => '🧑',
-        _ => '🛡️',
-      };
-
   // the phone validator returns null when the text is a valid phone number
   bool get isPhone => phoneField(identifier.text) == null;
 
@@ -143,7 +136,7 @@ class _LoginScreenState extends State<LoginScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
             children: [
-              Center(child: EmojiAvatar(picture, size: 100, background: const Color(0xFFDDEFE3))),
+              Center(child: RoleAvatar(type)),
               const SizedBox(height: 14),
               Text(
                 title,

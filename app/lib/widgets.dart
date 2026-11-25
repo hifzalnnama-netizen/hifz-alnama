@@ -4,24 +4,55 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'theme.dart';
 
-/// Hand with a heart and a leaf, like the logo in the mock-ups.
+/// The logo mark from the presentation (olive leaves, olives and the orange shape).
+/// It is a small PNG (65x64) with its own mint background, so keep it near that size.
 class AppLogo extends StatelessWidget {
   final double size;
-  const AppLogo({super.key, this.size = 72});
+  const AppLogo({super.key, this.size = 64});
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: size * 1.2,
+    return Image.asset(
+      'assets/brand/logo_mark.png',
       height: size,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Icon(Icons.volunteer_activism, size: size, color: AppColors.orange),
-          Positioned(top: 0, right: 0, child: Icon(Icons.eco, size: size * 0.45, color: AppColors.olive)),
-        ],
-      ),
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
+      semanticLabel: 'حفظ النعمة',
     );
+  }
+}
+
+/// Role picture from the presentation: chef, charity hands, person (52x55 PNGs).
+class RoleIcon extends StatelessWidget {
+  final String assetPath;
+  final double size;
+  const RoleIcon(this.assetPath, {super.key, this.size = 48});
+
+  @override
+  Widget build(BuildContext context) {
+    return Image.asset(assetPath, width: size, height: size, fit: BoxFit.contain, filterQuality: FilterQuality.high);
+  }
+}
+
+// the three role pictures, used on the start screen, the login screens and the profile
+const roleIcons = {
+  'RESTAURANT': 'assets/icons/role_restaurant.png',
+  'CHARITY': 'assets/icons/role_charity.png',
+  'INDIVIDUAL': 'assets/icons/role_individual.png',
+};
+
+/// Role picture in a circle for the login and profile headers. The admin has no picture in the kit.
+class RoleAvatar extends StatelessWidget {
+  final String? userType;
+  final double size;
+  const RoleAvatar(this.userType, {super.key, this.size = 72});
+
+  @override
+  Widget build(BuildContext context) {
+    final path = roleIcons[userType];
+    if (path == null) return EmojiAvatar('🛡️', size: size, background: AppColors.mint);
+    // the PNG is only 52 px wide, so it is not blown up past ~1.4x
+    return ClipOval(child: RoleIcon(path, size: size));
   }
 }
 
@@ -85,7 +116,7 @@ class EmojiAvatar extends StatelessWidget {
   final String emoji;
   final double size;
   final Color background;
-  const EmojiAvatar(this.emoji, {super.key, this.size = 56, this.background = const Color(0xFFFFF4E3)});
+  const EmojiAvatar(this.emoji, {super.key, this.size = 56, this.background = AppColors.offWhite});
 
   @override
   Widget build(BuildContext context) {
@@ -114,7 +145,7 @@ class ScreenHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        EmojiAvatar(emoji, size: 96, background: const Color(0xFFDDEFE3)),
+        EmojiAvatar(emoji, size: 96, background: AppColors.mint),
         const SizedBox(height: 14),
         Text(
           title,

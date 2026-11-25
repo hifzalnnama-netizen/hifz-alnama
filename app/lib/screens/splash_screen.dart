@@ -82,34 +82,16 @@ class _SplashScreenState extends State<SplashScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFFDDEFE3), AppColors.mint],
-          ),
-        ),
+        color: AppColors.mint,
         child: SafeArea(
           bottom: false,
           child: checking
-              ? const Center(child: AppLogo(size: 90))
+              ? const Center(child: AppLogo())
               : Column(
                   children: [
-                    const SizedBox(height: 36),
-                    GestureDetector(onLongPress: () => openLogin('ADMIN'), child: const AppLogo(size: 76)),
-                    const SizedBox(height: 6),
-                    GestureDetector(
-                      onLongPress: editServer,
-                      child: const Text(
-                        'حفظ النعمة',
-                        style: TextStyle(fontSize: 38, fontWeight: FontWeight.w700, color: AppColors.olive, height: 1.2),
-                      ),
-                    ),
-                    const Text(
-                      'معاً لتقليل الهدر وإطعام المحتاج',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.text),
-                    ),
                     const SizedBox(height: 28),
+                    _Lockup(onLogoLongPress: () => openLogin('ADMIN'), onNameLongPress: editServer),
+                    const SizedBox(height: 22),
                     Expanded(
                       child: Sheet(
                         child: ListView(
@@ -124,22 +106,25 @@ class _SplashScreenState extends State<SplashScreen> {
                             _RoleCard(
                               title: 'مطعم / متجر أغذية',
                               subtitle: 'مطعم يقلّل الهدر ويوصل فائض الطعام للمحتاج',
-                              emoji: '👨‍🍳',
-                              color: const Color(0xFF9CB86A),
+                              assetPath: roleIcons['RESTAURANT']!,
+                              color: AppColors.restaurantCard,
+                              textColor: AppColors.onRestaurantCard,
                               onTap: () => openLogin('RESTAURANT'),
                             ),
                             _RoleCard(
                               title: 'جمعية خيرية',
                               subtitle: 'جمعية خيرية لتقليل الهدر وإطعام المحتاج',
-                              emoji: '🤲',
-                              color: const Color(0xFFF4A46B),
+                              assetPath: roleIcons['CHARITY']!,
+                              color: AppColors.charityCard,
+                              textColor: AppColors.onCharityCard,
                               onTap: () => openLogin('CHARITY'),
                             ),
                             _RoleCard(
                               title: 'عميل / أفراد',
                               subtitle: 'أفراد متبرعون ومستفيدون لإطعام المحتاج',
-                              emoji: '🧑',
-                              color: const Color(0xFF4F8A62),
+                              assetPath: roleIcons['INDIVIDUAL']!,
+                              color: AppColors.individualCard,
+                              textColor: AppColors.onIndividualCard,
                               onTap: () => openLogin('INDIVIDUAL'),
                             ),
                           ],
@@ -154,14 +139,56 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 }
 
+/// Logo, name and tagline as one picture (logo_lockup.png, 134x112), shown at its own size.
+/// Two hidden long-presses: the logo part opens the admin login, the name part the server address.
+class _Lockup extends StatelessWidget {
+  final VoidCallback onLogoLongPress;
+  final VoidCallback onNameLongPress;
+  const _Lockup({required this.onLogoLongPress, required this.onNameLongPress});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 134,
+      height: 112,
+      child: Stack(
+        children: [
+          Image.asset('assets/brand/logo_lockup.png', width: 134, height: 112, fit: BoxFit.contain, semanticLabel: 'حفظ النعمة'),
+          Column(
+            children: [
+              // top 64 px of the picture is the logo mark, the rest is the name and tagline
+              SizedBox(
+                height: 64,
+                width: double.infinity,
+                child: GestureDetector(behavior: HitTestBehavior.opaque, onLongPress: onLogoLongPress),
+              ),
+              Expanded(
+                child: GestureDetector(behavior: HitTestBehavior.opaque, onLongPress: onNameLongPress),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _RoleCard extends StatelessWidget {
   final String title;
   final String subtitle;
-  final String emoji;
+  final String assetPath;
   final Color color;
+  final Color textColor;
   final VoidCallback onTap;
 
-  const _RoleCard({required this.title, required this.subtitle, required this.emoji, required this.color, required this.onTap});
+  const _RoleCard({
+    required this.title,
+    required this.subtitle,
+    required this.assetPath,
+    required this.color,
+    required this.textColor,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -179,15 +206,15 @@ class _RoleCard extends StatelessWidget {
             child: Row(
               children: [
                 // in right-to-left the first child sits on the right, like the mock-up
-                EmojiAvatar(emoji, size: 58),
+                RoleIcon(assetPath),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title, style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700)),
+                      Text(title, style: TextStyle(color: textColor, fontSize: 19, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 4),
-                      Text(subtitle, style: const TextStyle(color: Colors.white, fontSize: 12.5, height: 1.4)),
+                      Text(subtitle, style: TextStyle(color: textColor, fontSize: 12.5, height: 1.4)),
                     ],
                   ),
                 ),

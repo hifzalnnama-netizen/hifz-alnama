@@ -47,16 +47,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       padding: const EdgeInsets.all(20),
       children: [
         Center(
-          child: EmojiAvatar(
-            switch (user['user_type']) {
-              'RESTAURANT' => '🏪',
-              'CHARITY' => '🤲',
-              'ADMIN' => '🛡️',
-              _ => '🧑',
-            },
-            size: 96,
-            background: AppColors.mint,
-          ),
+          child: RoleAvatar(user['user_type']),
         ),
         const SizedBox(height: 12),
         Text(user['name'] ?? '', textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),

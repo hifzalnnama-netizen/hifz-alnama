@@ -31,6 +31,11 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
+  # brand images from the presentation (small PNGs with their own background)
+  assets:
+    - assets/brand/
+    - assets/icons/
+
   # IBM Plex Sans Arabic (SIL Open Font License, see assets/fonts/OFL.txt).
   # Bundled so Android, iPhone and the PDF report all look the same.
   fonts:

@@ -1,14 +1,22 @@
 import 'package:flutter/material.dart';
 
-// Colours taken from the mock-ups in the report (Figures 5.3 - 5.6)
+// The only place for app colours. Sampled from the presentation (page 14), so they are close, not exact.
 class AppColors {
-  static const olive = Color(0xFF6E8B3D);
-  static const darkGreen = Color(0xFF4E7D5B);
-  static const lightGreen = Color(0xFFA3C46F);
-  static const orange = Color(0xFFF2A065);
-  static const mint = Color(0xFFE6F2EA);
-  static const offWhite = Color(0xFFF7F7F4);
-  static const text = Color(0xFF1C1C1E); // iOS label colour
+  static const olive = Color(0xFF5E6E3C);
+  static const darkGreen = Color(0xFF529470); // same green as the individual card
+  static const lightGreen = Color(0xFFA2BE66); // same green as the restaurant card
+  static const orange = Color(0xFFFBA867); // same orange as the charity card
+  static const mint = Color(0xFFE3F1E4);
+  static const offWhite = Color(0xFFF9F9F1); // warm cream behind the content
+  static const text = Color(0xFF262820);
+
+  // role cards on the start screen: background and the text on top of it
+  static const restaurantCard = lightGreen;
+  static const charityCard = orange;
+  static const individualCard = darkGreen;
+  static const onRestaurantCard = text;
+  static const onCharityCard = text;
+  static const onIndividualCard = Color(0xFFF9F9F0);
   static const secondary = Color(0xFF8E8E93); // iOS secondary label
   static const separator = Color(0xFFD1D1D6); // iOS separator
 }
