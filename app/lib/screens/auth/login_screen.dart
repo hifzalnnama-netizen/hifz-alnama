@@ -147,6 +147,7 @@ class _LoginScreenState extends State<LoginScreen> {
               FieldLabel(label),
               TextFormField(
                 controller: identifier,
+                inputFormatters: englishDigits,
                 decoration: InputDecoration(hintText: hint),
                 keyboardType: type == 'CHARITY' ? TextInputType.text : TextInputType.emailAddress,
                 validator: requiredField,

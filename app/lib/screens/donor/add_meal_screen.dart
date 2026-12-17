@@ -193,6 +193,7 @@ class _AddMealScreenState extends State<AddMealScreen> {
             TextFormField(
               controller: quantity,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: englishDigits,
               decoration: const InputDecoration(hintText: 'أدخل الكمية (مثال: 10 كجم)', suffixText: 'كجم'),
               validator: (v) {
                 final n = double.tryParse(v?.trim() ?? '');

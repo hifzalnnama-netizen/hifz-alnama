@@ -76,6 +76,7 @@ class _OtpScreenState extends State<OtpScreen> {
             TextField(
               controller: code,
               keyboardType: TextInputType.number,
+              inputFormatters: englishDigits,
               maxLength: 6,
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 24, letterSpacing: 8),

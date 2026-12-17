@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart';
 
 import 'api.dart';
 import 'screens/splash_screen.dart';
@@ -7,6 +8,8 @@ import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Arabic month names, but 0-9 instead of Arabic digits in the date picker
+  DateFormat.useNativeDigitsByDefaultFor('ar', false);
   await Api.instance.load();
   runApp(const HifzApp());
 }

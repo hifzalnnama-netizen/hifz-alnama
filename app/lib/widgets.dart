@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'theme.dart';
@@ -333,6 +334,21 @@ String? requiredField(String? v) {
 }
 
 bool looksLikeEmail(String v) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v.trim());
+
+/// Arabic keyboards type ٠-٩ (or ۰-۹); the server only understands 0-9.
+String toEnglishDigits(String text) {
+  const arabic = '٠١٢٣٤٥٦٧٨٩';
+  const persian = '۰۱۲۳۴۵۶۷۸۹';
+  for (var i = 0; i < 10; i++) {
+    text = text.replaceAll(arabic[i], '$i').replaceAll(persian[i], '$i');
+  }
+  return text.replaceAll('٫', '.'); // Arabic decimal point
+}
+
+/// Put on every field that takes a number: the digits change to 0-9 while typing.
+final englishDigits = [
+  TextInputFormatter.withFunction((_, value) => value.copyWith(text: toEnglishDigits(value.text))),
+];
 
 String? phoneField(String? v) {
   // optional + then 9 to 15 digits, e.g. 0501234567 or +966501234567

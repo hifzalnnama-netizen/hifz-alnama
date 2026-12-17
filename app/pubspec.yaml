@@ -22,6 +22,7 @@ dependencies:
   # the donation report PDF (admin "Download Report (PDF)" in the presentation)
   pdf: ^3.13.1
   printing: ^5.15.1
+  intl: ^0.20.3
 
 dev_dependencies:
   flutter_test:

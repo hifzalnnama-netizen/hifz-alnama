@@ -135,6 +135,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 TextFormField(
                   controller: commercialRegister,
                   keyboardType: TextInputType.number,
+                  inputFormatters: englishDigits,
                   decoration: const InputDecoration(hintText: '10 أرقام'),
                   validator: (v) => RegExp(r'^[0-9]{10}$').hasMatch(v?.trim() ?? '') ? null : 'السجل التجاري 10 أرقام',
                 ),
@@ -143,12 +144,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 TextFormField(
                   controller: phone,
                   keyboardType: TextInputType.phone,
+                  inputFormatters: englishDigits,
                   decoration: const InputDecoration(hintText: '05xxxxxxxx'),
                   validator: (v) => (v == null || v.trim().isEmpty) ? null : phoneField(v),
                 ),
               ] else ...[
                 const FieldLabel('رقم ترخيص الجمعية'),
-                TextFormField(controller: license, decoration: const InputDecoration(hintText: 'أدخل رقم الترخيص'), validator: requiredField),
+                TextFormField(controller: license, inputFormatters: englishDigits, decoration: const InputDecoration(hintText: 'أدخل رقم الترخيص'), validator: requiredField),
                 const SizedBox(height: 12),
                 const FieldLabel('اسم المفوّض'),
                 TextFormField(controller: authorizedPerson, decoration: const InputDecoration(hintText: 'أدخل اسم المفوّض'), validator: requiredField),
@@ -157,6 +159,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 TextFormField(
                   controller: phone,
                   keyboardType: TextInputType.phone,
+                  inputFormatters: englishDigits,
                   decoration: const InputDecoration(hintText: '05xxxxxxxx'),
                   validator: phoneField,
                 ),
@@ -244,6 +247,7 @@ class _RegisterIndividualScreenState extends State<RegisterIndividualScreen> {
               TextFormField(
                 controller: phone,
                 keyboardType: TextInputType.phone,
+                inputFormatters: englishDigits,
                 decoration: const InputDecoration(hintText: '05xxxxxxxx'),
                 validator: phoneField,
               ),

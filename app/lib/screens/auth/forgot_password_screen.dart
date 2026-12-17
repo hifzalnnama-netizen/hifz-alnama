@@ -79,6 +79,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               const FieldLabel('البريد أو الجوال أو رقم الترخيص'),
               TextField(
                 controller: identifier,
+                inputFormatters: englishDigits,
                 enabled: !codeSent,
                 decoration: const InputDecoration(hintText: 'أدخل البريد أو الجوال أو رقم الترخيص'),
               ),
@@ -91,6 +92,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 TextFormField(
                   controller: code,
                   keyboardType: TextInputType.number,
+                  inputFormatters: englishDigits,
                   decoration: const InputDecoration(hintText: 'أدخل الرمز'),
                   validator: requiredField,
                 ),
