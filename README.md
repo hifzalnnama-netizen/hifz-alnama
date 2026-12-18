@@ -1,7 +1,7 @@
 # Hifz Al-Na'ma
 
 Surplus-food app that connects **restaurants**, **charities** and **individuals**.
-Al-Baha University, CS Graduation Project. Full requirements: [REQUIREMENTS.md](REQUIREMENTS.md).
+Al-Baha University, CS Graduation Project. Full requirements: the final project report.
 
 | Part             | Folder                                            | Tech                        |
 | ---------------- | ------------------------------------------------- | --------------------------- |
@@ -136,7 +136,7 @@ app/lib/
 
 | Report                     | Implementation                                                                                 | Why                                                       |
 | -------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| Separate microservices     | One FastAPI app, one router per service                                                        | Same separation, much simpler to run (REQUIREMENTS §7)   |
+| Separate microservices     | One FastAPI app, one router per service                                                        | Same separation, much simpler to run                     |
 | `Meals.Rest_ID`          | `Meals.Owner_User_ID` + per-meal location                                                    | Individuals can donate too (FR-10)                        |
 | `Orders.Charity_ID`      | `Orders.Requester_User_ID`                                                                   | Individuals can request meals (UC-4)                      |
 | `Coverage_Area GEOMETRY` | Center point + `Coverage_Radius_KM`                                                          | Easy to enter in the app, same result for the pilot       |

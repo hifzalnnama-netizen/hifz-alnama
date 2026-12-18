@@ -1,4 +1,4 @@
-"""API gateway: one FastAPI app, one router per service (REQUIREMENTS.md section 7)."""
+"""API gateway: one FastAPI app, one router per service."""
 import logging
 import os
 from contextlib import asynccontextmanager
